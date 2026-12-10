@@ -344,16 +344,19 @@ _primer_step_swap_update() {
 }
 
 # Remove the lines of the table $1, e.g. /etc/fstab, whose first field is one
-# of the space-separated keys $2, then append the line $3 when not empty.
-# Succeeds when the table changed.
+# of the space-separated keys $2 and, when $3 is not empty, whose third field
+# is $3. Then append the line $4 when not empty. Succeeds when the table
+# changed.
 _primer_step_swap_table() {
-    [ -f "$1" ] || [ -n "${3:-}" ] || return 1
+    [ -f "$1" ] || [ -n "${4:-}" ] || return 1
     _st_tmp=$(mktemp)
     if [ -f "$1" ]; then
         $PRIMER_OS_SUDO cat "$1" |
-            awk -v k="$2" 'BEGIN { n = split(k, a, " "); for (i = 1; i <= n; i++) s[a[i]] = 1 } !($1 in s)' > "$_st_tmp"
+            awk -v k="$2" -v t="$3" '
+                BEGIN { n = split(k, a, " "); for (i = 1; i <= n; i++) s[a[i]] = 1 }
+                !(($1 in s) && (t == "" || $3 == t))' > "$_st_tmp"
     fi
-    [ -n "${3:-}" ] && printf %s\\n "$3" >> "$_st_tmp"
+    [ -n "${4:-}" ] && printf %s\\n "$4" >> "$_st_tmp"
     _primer_step_swap_update "$1" "$_st_tmp"
 }
 
@@ -532,9 +535,11 @@ _primer_step_swap_signed() {
     return 1
 }
 
-# Succeed when the table $1 has a line whose field $2 is $3.
+# Succeed when the table $1 has a line whose field $2 is $3 and, when $4 is
+# set, whose third field is $4.
 _primer_step_swap_has() {
-    [ -f "$1" ] && $PRIMER_OS_SUDO cat "$1" | awk -v f="$2" -v v="$3" '$f == v { found=1 } END { exit !found }'
+    [ -f "$1" ] && $PRIMER_OS_SUDO cat "$1" |
+        awk -v f="$2" -v v="$3" -v t="${4:-}" '$f == v && (t == "" || $3 == t) { found=1 } END { exit !found }'
 }
 
 # Succeed when the dmcrypt configuration of OpenRC has the block of the step,
@@ -565,8 +570,8 @@ _primer_step_swap_file_ok() {
     [ -f "$_fo_file" ] || return 1
     [ "$(stat -c %s "$_fo_file")" = "$(( $1 * 1024 ))" ] || return 1
     if yush_is_true "$PRIMER_STEP_SWAP_ENCRYPT"; then
-        _primer_step_swap_has /etc/fstab 1 "/dev/mapper/$_PRIMER_STEP_SWAP_MAPPER" || return 1
-        _primer_step_swap_has /etc/fstab 1 "$_fo_file" && return 1
+        _primer_step_swap_has /etc/fstab 1 "/dev/mapper/$_PRIMER_STEP_SWAP_MAPPER" swap || return 1
+        _primer_step_swap_has /etc/fstab 1 "$_fo_file" swap && return 1
         if [ "$(_primer_step_swap_init)" = "openrc" ]; then
             _primer_step_swap_dmcrypt_has "$_fo_file"
         else
@@ -574,8 +579,8 @@ _primer_step_swap_file_ok() {
         fi
     else
         _primer_step_swap_signed "$_fo_file" &&
-            _primer_step_swap_has /etc/fstab 1 "$_fo_file" &&
-            ! _primer_step_swap_has /etc/fstab 1 "/dev/mapper/$_PRIMER_STEP_SWAP_MAPPER"
+            _primer_step_swap_has /etc/fstab 1 "$_fo_file" swap &&
+            ! _primer_step_swap_has /etc/fstab 1 "/dev/mapper/$_PRIMER_STEP_SWAP_MAPPER" swap
     fi
 }
 
@@ -587,7 +592,7 @@ _primer_step_swap_file_remove() {
     _fr_file=$PRIMER_STEP_SWAP_FILE
     _fr_map=/dev/mapper/$_PRIMER_STEP_SWAP_MAPPER
     _fr_ours=0
-    if _primer_step_swap_has /etc/fstab 1 "$_fr_file" ||
+    if _primer_step_swap_has /etc/fstab 1 "$_fr_file" swap ||
             _primer_step_swap_has /etc/crypttab 2 "$_fr_file" ||
             _primer_step_swap_dmcrypt_has "$_fr_file"; then
         _fr_ours=1
@@ -601,10 +606,10 @@ _primer_step_swap_file_remove() {
     fi
     _primer_step_swap_off "$_fr_file"
 
-    if _primer_step_swap_table /etc/fstab "$_fr_file $_fr_map"; then
+    if _primer_step_swap_table /etc/fstab "$_fr_file $_fr_map" swap; then
         yush_info "Removed swap entries from /etc/fstab"
     fi
-    if _primer_step_swap_table /etc/crypttab "$_PRIMER_STEP_SWAP_MAPPER"; then
+    if _primer_step_swap_table /etc/crypttab "$_PRIMER_STEP_SWAP_MAPPER" ""; then
         yush_info "Removed $_PRIMER_STEP_SWAP_MAPPER from /etc/crypttab"
     fi
     _primer_step_swap_dmcrypt 0
@@ -678,13 +683,13 @@ _primer_step_swap_file_install() {
                 primer_os_dependency cryptsetup cryptsetup cryptsetup-openrc
                 printf "swap=%s\nsource='%s'\n" "$_PRIMER_STEP_SWAP_MAPPER" "$_fi_file" | _primer_step_swap_dmcrypt 1
             else
-                _primer_step_swap_table /etc/crypttab "$_PRIMER_STEP_SWAP_MAPPER" \
+                _primer_step_swap_table /etc/crypttab "$_PRIMER_STEP_SWAP_MAPPER" "" \
                     "$_PRIMER_STEP_SWAP_MAPPER $_fi_file /dev/urandom swap,cipher=aes-xts-plain64,size=512" || true
             fi
-            _primer_step_swap_table /etc/fstab "$_fi_file $_fi_map" "$_fi_map none swap defaults 0 0" || true
+            _primer_step_swap_table /etc/fstab "$_fi_file $_fi_map" swap "$_fi_map none swap defaults 0 0" || true
         else
             $PRIMER_OS_SUDO mkswap "$_fi_file" > /dev/null
-            _primer_step_swap_table /etc/fstab "$_fi_file $_fi_map" "$_fi_file none swap defaults 0 0" || true
+            _primer_step_swap_table /etc/fstab "$_fi_file $_fi_map" swap "$_fi_file none swap defaults 0 0" || true
         fi
     fi
 

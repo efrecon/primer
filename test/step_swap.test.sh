@@ -175,6 +175,20 @@ test_swap_foreign_file() {
         assert_equal precious "$(cat /swapfile)"'
 }
 
+# Entries of /etc/fstab that are not swap do not make a file ours.
+test_swap_foreign_fstab() {
+    in_container "$IMG_ALPINE" '
+        . test/data/swap/setup.sh
+        echo "image" > /disk.img
+        echo "/disk.img /mnt auto loop 0 0" > /etc/fstab
+        primer_run -s swap --swap:file /disk.img install
+        assert_false [ "$PRIMER_RC" = 0 ]
+        primer_run -s swap --swap:file /disk.img clean
+        assert_equal 0 "$PRIMER_RC" "clean status"
+        assert_equal image "$(cat /disk.img)"
+        assert_equal "/disk.img /mnt auto loop 0 0" "$(cat /etc/fstab)"'
+}
+
 # Clean removes the swap file, its entry and the kernel arguments, and keeps
 # other swap areas.
 test_swap_clean() {
