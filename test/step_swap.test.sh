@@ -1,0 +1,324 @@
+#!/bin/sh
+# Snippets are single-quoted on purpose: they are expanded in the containers.
+# shellcheck disable=SC2016
+
+# Tests of the swap step. Containers fake a host of 256M of memory, and the
+# tools of boot loaders and init systems (see test/data/swap/setup.sh). The step
+# never changes the running kernel from a container: unit tests check these
+# changes with mocks instead.
+
+test_swap_sizes() {
+    unit "$IMG_ALPINE" '
+        unit_step swap
+        assert_equal 131072 "$(_primer_step_swap_kib 0.5 262144)" "half"
+        assert_equal 262144 "$(_primer_step_swap_kib 1 262144)" "integer fraction"
+        assert_equal 524288 "$(_primer_step_swap_kib 2.0 262144)" "more than the memory"
+        assert_equal 65536 "$(_primer_step_swap_kib .25 262144)" "no integer part"
+        assert_equal 77824 "$(_primer_step_swap_kib 0.3 262144)" "rounded down to MiB"
+        assert_equal 20480 "$(_primer_step_swap_kib 0.08 262144)" "leading zero, not octal"
+        assert_equal 8388608 "$(_primer_step_swap_kib 8G 262144)" "gigabytes"
+        assert_equal 524288 "$(_primer_step_swap_kib 512m 262144)" "megabytes"
+        assert_equal 1073741824 "$(_primer_step_swap_kib 1T 262144)" "terabytes"
+        assert_equal 2048 "$(_primer_step_swap_kib 2049K 262144)" "kilobytes"
+        assert_false _primer_step_swap_kib 8X 262144
+        assert_false _primer_step_swap_kib 1.5G 262144
+        assert_false _primer_step_swap_kib 0.0001 262144
+        assert_false _primer_step_swap_kib 0.5.1 262144
+        assert_false _primer_step_swap_kib "" 262144'
+}
+
+test_swap_profiles() {
+    unit "$IMG_ALPINE" '
+        . test/data/swap/setup.sh
+        unit_step swap
+        # Compute the profile with the settings passed as arguments, and print
+        # disk swap:pool:zram:zram KiB.
+        profile() {
+            (
+                for setting in "$@"; do export "$setting"; done
+                _primer_step_swap_profile
+                echo "$_swap_disk:$_swap_pool:$_swap_zram:$_swap_zram_kib"
+            )
+        }
+        assert_equal "262144:20::" "$(profile PRIMER_STEP_SWAP_PROFILE=desktop)" "desktop"
+        assert_equal "131072:20::" "$(profile PRIMER_STEP_SWAP_PROFILE=lean)" "lean"
+        assert_equal "65536:10::" "$(profile PRIMER_STEP_SWAP_PROFILE=server)" "server"
+        assert_equal ":::" "$(profile PRIMER_STEP_SWAP_PROFILE=none)" "none"
+        assert_equal "::0.5:131072" "$(profile PRIMER_STEP_SWAP_PROFILE=zram PRIMER_STEP_SWAP_OOMD=earlyoom)" "zram"
+        assert_equal "1048576:30::" "$(profile PRIMER_STEP_SWAP_SIZE=1G PRIMER_STEP_SWAP_POOL=30)" "size and pool"
+        assert_equal "102400:20::" "$(profile PRIMER_STEP_SWAP_MAX=100M)" "max"
+
+        err=$(profile PRIMER_STEP_SWAP_PROFILE=desktop PRIMER_STEP_SWAP_MAX=128M 2>&1)
+        assert_contains "hibernation will fail" "$err"
+        err=$(profile PRIMER_STEP_SWAP_PROFILE=desktop 2>&1)
+        assert_not_contains "hibernation" "$err"
+
+        assert_false profile PRIMER_STEP_SWAP_PROFILE=huge
+        assert_false profile PRIMER_STEP_SWAP_POOL=0
+        assert_false profile PRIMER_STEP_SWAP_POOL=101
+        assert_false profile "PRIMER_STEP_SWAP_ALGORITHM=zstd;rm"
+        assert_false profile PRIMER_STEP_SWAP_OOMD=oomd
+        assert_false profile PRIMER_STEP_SWAP_PROFILE=zram PRIMER_STEP_SWAP_OOMD=systemd-oomd
+        assert_false profile PRIMER_STEP_SWAP_FILE=swapfile
+        assert_false profile "PRIMER_STEP_SWAP_FILE=/swap file"
+        assert_false profile PRIMER_STEP_SWAP_PROFILE=zram'
+}
+
+# A /tmp tmpfs that, with zram, can claim all the memory is reported.
+test_swap_tmpfs() {
+    unit "$IMG_ALPINE" '
+        . test/data/swap/setup.sh
+        unit_step swap
+        mock -o 131072 _primer_step_swap_tmpfs_kib
+        err=$(PRIMER_STEP_SWAP_PROFILE=zram PRIMER_STEP_SWAP_OOMD=earlyoom _primer_step_swap_profile 2>&1)
+        assert_contains "/tmp is a tmpfs of 128M" "$err"
+        err=$(PRIMER_STEP_SWAP_PROFILE=zram PRIMER_STEP_SWAP_OOMD=earlyoom PRIMER_STEP_SWAP_SIZE=0.25 _primer_step_swap_profile 2>&1)
+        assert_not_contains "tmpfs" "$err"'
+}
+
+# Install the lean profile, check the swap file, fstab and kernel arguments in
+# the boot loader configuration, and that a second run changes nothing. $1 is
+# the image, $2 the function faking the boot loader, $3 its configuration file,
+# $4 the arguments found there before and $5 the tool regenerating it.
+_swap_lean() {
+    in_container "$1" '
+        . test/data/swap/setup.sh
+        '"$2"'
+        primer_run -s swap install
+        assert_equal 0 "$PRIMER_RC" "install status"
+        assert_equal 134217728 "$(stat -c %s /swapfile)" "half of the memory"
+        assert_equal 600 "$(stat -c %a /swapfile)" "only for root"
+        assert_equal SWAPSPACE2 "$(swap_signature /swapfile)"
+        assert_true grep -qxF "/swapfile none swap defaults 0 0" /etc/fstab
+        assert_contains "'"$4"' $(swap_zswap_args 20)\"" "$(cat '"$3"')"
+        assert_contains "'"$5"'" "$(mock_calls)" "boot loader updated"
+
+        # Second run: nothing changes.
+        mock_reset
+        fstab=$(cat /etc/fstab)
+        boot=$(cat '"$3"')
+        primer_run -s swap install
+        assert_equal 0 "$PRIMER_RC" "second install status"
+        assert_contains "already set up" "$PRIMER_ERR"
+        assert_equal "$fstab" "$(cat /etc/fstab)" "fstab after second run"
+        assert_equal "$boot" "$(cat '"$3"')" "boot loader after second run"
+        assert_equal "" "$(mock_calls)" "boot loader not updated again"'
+}
+
+test_swap_lean_alpine() {
+    _swap_lean "$IMG_ALPINE" swap_extlinux /etc/update-extlinux.conf "quiet rootfstype=ext4" update-extlinux
+}
+
+test_swap_lean_debian() {
+    _swap_lean "$IMG_TRIXIE" swap_grub /etc/default/grub "quiet" update-grub
+}
+
+# Raspberry Pi: a single line in cmdline.txt.
+test_swap_cmdline_txt() {
+    in_container "$IMG_ALPINE" '
+        . test/data/swap/setup.sh
+        mkdir -p /boot/firmware
+        echo "console=tty1 root=/dev/mmcblk0p2 zswap.enabled=0" > /boot/firmware/cmdline.txt
+        primer_run -s swap --swap:profile server --swap:algorithm lz4 install
+        assert_equal 0 "$PRIMER_RC" "install status"
+        assert_equal "console=tty1 root=/dev/mmcblk0p2 $(swap_zswap_args 10 lz4)" "$(cat /boot/firmware/cmdline.txt)"
+        primer_run -s swap clean
+        assert_equal 0 "$PRIMER_RC" "clean status"
+        assert_equal "console=tty1 root=/dev/mmcblk0p2" "$(cat /boot/firmware/cmdline.txt)"'
+}
+
+# grubby takes precedence over the configuration of GRUB.
+test_swap_grubby() {
+    in_container "$IMG_ALPINE" '
+        . test/data/swap/setup.sh
+        swap_grub
+        swap_stub grubby
+        primer_run -s swap install
+        assert_equal 0 "$PRIMER_RC" "install status"
+        calls=$(mock_calls)
+        assert_contains "grubby --update-kernel=ALL --remove-args=zswap.enabled zswap.compressor zswap.max_pool_percent zswap.shrinker_enabled zswap.zpool" "$calls"
+        assert_contains "grubby --update-kernel=ALL --args=$(swap_zswap_args 20)" "$calls"
+        assert_not_contains "zswap" "$(cat /etc/default/grub)"'
+}
+
+# Switching profiles resizes the swap file and changes the zswap pool.
+test_swap_switch_profile() {
+    in_container "$IMG_ALPINE" '
+        . test/data/swap/setup.sh
+        swap_extlinux
+        echo "/dev/sda2 none swap defaults 0 0" > /etc/fstab
+        primer_run -s swap --swap:profile desktop install
+        assert_equal 0 "$PRIMER_RC" "desktop status"
+        assert_equal 268435456 "$(stat -c %s /swapfile)" "as much as the memory"
+        primer_run -s swap --swap:profile server install
+        assert_equal 0 "$PRIMER_RC" "server status"
+        assert_equal 67108864 "$(stat -c %s /swapfile)" "a quarter of the memory"
+        assert_equal SWAPSPACE2 "$(swap_signature /swapfile)"
+        assert_equal 1 "$(grep -c "^/swapfile " /etc/fstab)" "fstab entries"
+        assert_true grep -qxF "/dev/sda2 none swap defaults 0 0" /etc/fstab
+        conf=$(cat /etc/update-extlinux.conf)
+        assert_contains "zswap.max_pool_percent=10" "$conf"
+        assert_not_contains "zswap.max_pool_percent=20" "$conf"'
+}
+
+# A file that is not a swap area is never replaced, nor removed.
+test_swap_foreign_file() {
+    in_container "$IMG_ALPINE" '
+        . test/data/swap/setup.sh
+        echo "precious" > /swapfile
+        primer_run -s swap install
+        assert_false [ "$PRIMER_RC" = 0 ]
+        assert_contains "not a swap file, not touching it" "$PRIMER_ERR"
+        primer_run -s swap clean
+        assert_equal 0 "$PRIMER_RC" "clean status"
+        assert_contains "Keeping /swapfile" "$PRIMER_ERR"
+        assert_equal precious "$(cat /swapfile)"'
+}
+
+# Clean removes the swap file, its entry and the kernel arguments, and keeps
+# other swap areas.
+test_swap_clean() {
+    in_container "$IMG_TRIXIE" '
+        . test/data/swap/setup.sh
+        swap_grub
+        echo "/dev/sda2 none swap defaults 0 0" > /etc/fstab
+        primer_run -s swap install
+        assert_equal 0 "$PRIMER_RC" "install status"
+        primer_run -s swap clean
+        assert_equal 0 "$PRIMER_RC" "clean status"
+        assert_false [ -e /swapfile ]
+        assert_equal "/dev/sda2 none swap defaults 0 0" "$(cat /etc/fstab)"
+        assert_true grep -qxF "GRUB_CMDLINE_LINUX_DEFAULT=\"quiet\"" /etc/default/grub
+        primer_run -s swap --swap:profile none install
+        assert_equal 0 "$PRIMER_RC" "none status"
+        assert_contains "discouraged" "$PRIMER_ERR"'
+}
+
+# Encryption under systemd: crypttab, and fstab on the mapped device. Back to a
+# plain swap file afterwards.
+test_swap_encrypt_debian() {
+    in_container "$IMG_TRIXIE" '
+        . test/data/swap/setup.sh
+        swap_stub systemctl
+        primer_run -s swap --swap:encrypt 1 install
+        assert_equal 0 "$PRIMER_RC" "install status"
+        assert_equal 134217728 "$(stat -c %s /swapfile)"
+        assert_true grep -qxF "primerswap /swapfile /dev/urandom swap,cipher=aes-xts-plain64,size=512" /etc/crypttab
+        assert_true grep -qxF "/dev/mapper/primerswap none swap defaults 0 0" /etc/fstab
+        assert_false grep -q "^/swapfile " /etc/fstab
+        assert_false [ "$(swap_signature /swapfile)" = SWAPSPACE2 ]
+        primer_run -s swap --swap:encrypt 1 install
+        assert_contains "already set up" "$PRIMER_ERR"
+
+        primer_run -s swap install
+        assert_equal 0 "$PRIMER_RC" "plain status"
+        assert_equal SWAPSPACE2 "$(swap_signature /swapfile)"
+        assert_false grep -q primerswap /etc/crypttab
+        assert_false grep -q primerswap /etc/fstab
+        assert_true grep -qxF "/swapfile none swap defaults 0 0" /etc/fstab'
+}
+
+# Encryption under OpenRC: a block in the configuration of dmcrypt.
+test_swap_encrypt_alpine() {
+    in_container "$IMG_ALPINE" '
+        . test/data/swap/setup.sh
+        swap_stub rc-update
+        primer_run -s swap --swap:encrypt 1 install
+        assert_equal 0 "$PRIMER_RC" "install status"
+        assert_true command -v cryptsetup
+        conf=$(cat /etc/conf.d/dmcrypt)
+        assert_contains "# Managed by primer, swap step
+swap=primerswap
+source='"'"'/swapfile'"'"'
+# End of primer swap step" "$conf"
+        assert_true grep -qxF "/dev/mapper/primerswap none swap defaults 0 0" /etc/fstab
+        primer_run -s swap clean
+        assert_equal 0 "$PRIMER_RC" "clean status"
+        assert_false grep -q primerswap /etc/conf.d/dmcrypt
+        assert_true [ -s /etc/conf.d/dmcrypt ]
+        assert_false [ -e /swapfile ]'
+}
+
+# zram under OpenRC: a local script, sysctl and a real earlyoom. zswap is
+# disabled and the earlier swap file removed.
+test_swap_zram_alpine() {
+    in_container "$IMG_ALPINE" '
+        . test/data/swap/setup.sh
+        swap_extlinux
+        swap_stub rc-update
+        primer_run -s swap install
+        assert_equal 0 "$PRIMER_RC" "lean status"
+        primer_run -s swap --swap:profile zram install
+        assert_false [ "$PRIMER_RC" = 0 ]
+        assert_contains "zram needs a userspace OOM killer" "$PRIMER_ERR"
+        assert_true [ -e /swapfile ]
+
+        primer_run -s swap --swap:profile zram --swap:oomd earlyoom install
+        assert_equal 0 "$PRIMER_RC" "zram status"
+        assert_false [ -e /swapfile ]
+        assert_false grep -q swapfile /etc/fstab
+        script=/etc/local.d/primer-swap.start
+        assert_equal 755 "$(stat -c %a "$script")"
+        assert_contains "echo zstd > /sys/block/zram0/comp_algorithm" "$(cat "$script")"
+        assert_contains "echo 131072K > /sys/block/zram0/disksize" "$(cat "$script")"
+        assert_true sh -n "$script"
+        assert_true grep -qxF "vm.page-cluster = 0" /etc/sysctl.d/90-primer-swap.conf
+        assert_contains "default_kernel_opts=\"quiet rootfstype=ext4 zswap.enabled=0\"" "$(cat /etc/update-extlinux.conf)"
+        assert_true command -v earlyoom
+
+        primer_run -s swap clean
+        assert_equal 0 "$PRIMER_RC" "clean status"
+        assert_false [ -e "$script" ]
+        assert_false [ -e /etc/sysctl.d/90-primer-swap.conf ]
+        assert_contains "default_kernel_opts=\"quiet rootfstype=ext4\"" "$(cat /etc/update-extlinux.conf)"'
+}
+
+# zram under systemd: a drop-in for zram-generator. zswap profiles mask the
+# zram swap of the distribution, as Fedora sets up.
+test_swap_zram_debian() {
+    in_container "$IMG_TRIXIE" '
+        . test/data/swap/setup.sh
+        swap_stub systemctl earlyoom
+        mkdir -p /usr/lib/systemd/system-generators
+        stub_bin zram-generator "exit 0"
+        cp "$STUB_DIR/zram-generator" /usr/lib/systemd/system-generators/
+        printf "[zram0]\nzram-size = min(ram, 8192)\n" > /usr/lib/systemd/zram-generator.conf
+
+        primer_run -s swap install
+        assert_equal 0 "$PRIMER_RC" "lean status"
+        assert_equal "# Managed by primer, swap step" "$(cat /etc/systemd/zram-generator.conf)" "masked"
+
+        primer_run -s swap --swap:profile zram --swap:oomd earlyoom --swap:algorithm lz4 install
+        assert_equal 0 "$PRIMER_RC" "zram status"
+        assert_false [ -e /etc/systemd/zram-generator.conf ]
+        conf=$(cat /etc/systemd/zram-generator.conf.d/primer-swap.conf)
+        assert_contains "zram-size = ram * 0.5" "$conf"
+        assert_contains "compression-algorithm = lz4" "$conf"
+        assert_false [ -e /swapfile ]
+
+        primer_run -s swap --swap:profile zram --swap:oomd earlyoom --swap:size 64M install
+        assert_contains "zram-size = 64" "$(cat /etc/systemd/zram-generator.conf.d/primer-swap.conf)"
+
+        primer_run -s swap clean
+        assert_equal 0 "$PRIMER_RC" "clean status"
+        assert_false [ -e /etc/systemd/zram-generator.conf.d/primer-swap.conf ]
+        assert_false [ -e /etc/sysctl.d/90-primer-swap.conf ]'
+}
+
+# Outside containers, swap is turned on and off at once.
+test_swap_runtime() {
+    unit "$IMG_ALPINE" '
+        . test/data/swap/setup.sh
+        unit_step swap
+        mock -r 1 primer_os_in_container
+        mock swapon swapoff
+        mock -r 1 _primer_step_swap_active
+        _primer_step_swap_profile
+        _primer_step_swap_file_install
+        assert_contains "swapon /swapfile" "$(mock_calls)"
+        mock_reset
+        mock _primer_step_swap_active
+        _primer_step_swap_file_remove
+        assert_contains "swapoff /swapfile" "$(mock_calls)"
+        assert_false [ -e /swapfile ]'
+}
