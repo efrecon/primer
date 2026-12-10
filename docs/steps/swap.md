@@ -102,7 +102,9 @@ Profile, one of `none`, `desktop`, `lean`, `server` or `zram`. Defaults to
 
 Size of the main tier of the profile, the disk swap or zram, overriding the one
 of the profile: a fraction of the memory, e.g. `0.3`, or an absolute size with
-a `K`, `M`, `G` or `T` suffix, e.g. `8G`. Sizes are rounded down to MiB.
+a `K`, `M`, `G` or `T` suffix, e.g. `8G`. Fractions go up to `4`, and
+absolute sizes have at most 9 digits, so a bare `8192` is an error rather than
+8192 times the memory. Sizes are rounded down to MiB.
 
 ### `--max`
 

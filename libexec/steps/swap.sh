@@ -72,7 +72,10 @@ primer_step_swap() {
                     --oomd)
                         PRIMER_STEP_SWAP_OOMD=$2; shift 2;;
                     -*)
-                        yush_warn "Unknown option: $1 !"; shift 2;;
+                        yush_warn "Unknown option: $1 !"
+                        shift
+                        if [ "$#" -gt 0 ]; then shift; fi
+                        ;;
                     *)
                         break;;
                 esac
@@ -144,8 +147,9 @@ _primer_step_swap_is_fraction() {
 }
 
 # Print the size $1 in KiB, rounded down to MiB: a fraction of the total memory
-# $2 (KiB), e.g. 0.5, or an absolute size with a K, M, G or T suffix, e.g. 8G.
-# Fails on sizes that cannot be parsed, or that are smaller than 1 MiB.
+# $2 (KiB) up to 4, e.g. 0.5, or an absolute size with a K, M, G or T suffix of
+# at most 9 digits, e.g. 8G. Fails on sizes that cannot be parsed, that are out
+# of these bounds, so the arithmetic cannot overflow, or smaller than 1 MiB.
 _primer_step_swap_kib() {
     if _primer_step_swap_is_fraction "$1"; then
         _sk_int=${1%%.*}
@@ -162,7 +166,16 @@ _primer_step_swap_kib() {
         # Leading zeros would make the shell read octal numbers.
         _sk_dec=${_sk_dec#"${_sk_dec%%[!0]*}"}
         _sk_int=${_sk_int#"${_sk_int%%[!0]*}"}
+        # A bare number is likely meant as an absolute size, e.g. 8192.
+        if [ "${#_sk_int}" -gt 1 ] || [ "${_sk_int:-0}" -gt 4 ]; then
+            yush_error "Invalid size: $1, fractions of the memory go up to 4, use a K, M, G or T suffix for absolute sizes"
+            return 1
+        fi
         _sk_kib=$(( $2 * (${_sk_int:-0} * _sk_den + ${_sk_dec:-0}) / _sk_den ))
+        if [ "$_sk_kib" -gt $(( $2 * 4 )) ]; then
+            yush_error "Invalid size: $1, fractions of the memory go up to 4"
+            return 1
+        fi
     else
         _sk_num=${1%[KkMmGgTt]}
         case "$_sk_num" in
@@ -171,6 +184,10 @@ _primer_step_swap_kib() {
                 return 1;;
         esac
         _sk_num=${_sk_num#"${_sk_num%%[!0]*}"}
+        if [ "${#_sk_num}" -gt 9 ]; then
+            yush_error "Invalid size: $1, too large"
+            return 1
+        fi
         case "$1" in
             *[Kk]) _sk_kib=$(( ${_sk_num:-0} ));;
             *[Mm]) _sk_kib=$(( ${_sk_num:-0} * 1024 ));;
@@ -196,6 +213,8 @@ _primer_step_swap_profile() {
     _swap_disk=
     _swap_zram=
     _swap_zram_kib=
+    # All profiles may remove the swap file.
+    _primer_step_swap_file_check
     case "$PRIMER_STEP_SWAP_PROFILE" in
         none) return 0;;
         desktop) _swap_pool=20; _sp_size=1;;
@@ -240,7 +259,6 @@ _primer_step_swap_profile() {
         return 0
     fi
 
-    _primer_step_swap_file_check
     _swap_pool=${PRIMER_STEP_SWAP_POOL:-$_swap_pool}
     case "$_swap_pool" in
         ''|*[!0-9]*)
@@ -425,10 +443,27 @@ _primer_step_swap_assign() {
         case "$_sv_line" in
             "$2="*)
                 _sv_found=1
+                # Keep the quotes of the value, and what follows it, e.g. a
+                # comment.
                 _sv_val=${_sv_line#"$2="}
-                _sv_val=${_sv_val#[\"\']}
-                _sv_val=${_sv_val%[\"\']}
-                printf '%s="%s"\n' "$2" "$(_primer_step_swap_args "$_sv_val" "$3")"
+                _sv_q='"'
+                case "$_sv_val" in
+                    [\"\']*)
+                        _sv_q=${_sv_val%"${_sv_val#?}"}
+                        _sv_val=${_sv_val#?}
+                        _sv_rest=
+                        case "$_sv_val" in
+                            *"$_sv_q"*)
+                                _sv_rest=${_sv_val#*"$_sv_q"}
+                                _sv_val=${_sv_val%%"$_sv_q"*};;
+                        esac
+                        ;;
+                    *)
+                        _sv_rest=${_sv_val#"${_sv_val%%[[:space:]]*}"}
+                        _sv_val=${_sv_val%%[[:space:]]*}
+                        ;;
+                esac
+                printf '%s=%s%s%s%s\n' "$2" "$_sv_q" "$(_primer_step_swap_args "$_sv_val" "$3")" "$_sv_q" "$_sv_rest"
                 ;;
             *)
                 printf %s\\n "$_sv_line";;
@@ -591,7 +626,13 @@ _primer_step_swap_dmcrypt() {
     [ -f /etc/conf.d/dmcrypt ] || [ "$1" = "1" ] || return 0
     _sd_tmp=$(mktemp)
     if [ -f /etc/conf.d/dmcrypt ]; then
-        sed "/^$_PRIMER_STEP_SWAP_MARKER\$/,/^# End of primer swap step\$/d" /etc/conf.d/dmcrypt > "$_sd_tmp"
+        # Lines after a block that never ends are kept, all but its marker.
+        awk -v b="$_PRIMER_STEP_SWAP_MARKER" -v e="# End of primer swap step" '
+            !in_block && $0 == b { in_block = 1; kept = ""; next }
+            in_block && $0 == e { in_block = 0; next }
+            in_block { kept = kept $0 "\n"; next }
+            { print }
+            END { if (in_block) printf "%s", kept }' /etc/conf.d/dmcrypt > "$_sd_tmp"
     fi
     if [ "$1" = "1" ]; then
         { printf %s\\n "$_PRIMER_STEP_SWAP_MARKER"; cat; printf %s\\n "# End of primer swap step"; } >> "$_sd_tmp"
