@@ -61,6 +61,8 @@ test_swap_profiles() {
         assert_false profile PRIMER_STEP_SWAP_PROFILE=zram PRIMER_STEP_SWAP_OOMD=systemd-oomd
         assert_false profile PRIMER_STEP_SWAP_FILE=swapfile
         assert_false profile "PRIMER_STEP_SWAP_FILE=/swap file"
+        assert_false profile "PRIMER_STEP_SWAP_FILE=/swap'"'"';reboot;'"'"'"
+        assert_false profile "PRIMER_STEP_SWAP_FILE=/swap#file"
         assert_false profile PRIMER_STEP_SWAP_PROFILE=zram'
 }
 

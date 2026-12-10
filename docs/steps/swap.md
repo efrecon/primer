@@ -107,7 +107,8 @@ with a lot of memory.
 
 ### `--file`
 
-Absolute path of the swap file, without spaces. Defaults to `/swapfile`.
+Absolute path of the swap file, made of letters, digits, `.`, `_`, `-` and
+`/` only. Defaults to `/swapfile`.
 
 ### `--algorithm`
 

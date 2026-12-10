@@ -262,8 +262,8 @@ _primer_step_swap_profile() {
     fi
 }
 
-# The swap file must be an absolute path without spaces, as it ends up in
-# /etc/fstab and /etc/crypttab.
+# The swap file must be an absolute path of safe characters only, as it ends
+# up in /etc/fstab, /etc/crypttab and /etc/conf.d/dmcrypt, which OpenRC sources.
 _primer_step_swap_file_check() {
     case "$PRIMER_STEP_SWAP_FILE" in
         /*[!/]*) ;;
@@ -272,8 +272,8 @@ _primer_step_swap_file_check() {
             return 1;;
     esac
     case "$PRIMER_STEP_SWAP_FILE" in
-        *[[:space:]]*)
-            yush_error "Invalid swap file: $PRIMER_STEP_SWAP_FILE, no spaces allowed"
+        *[!A-Za-z0-9._/-]*)
+            yush_error "Invalid swap file: $PRIMER_STEP_SWAP_FILE, use only letters, digits, ., _, - and /"
             return 1;;
     esac
 }
