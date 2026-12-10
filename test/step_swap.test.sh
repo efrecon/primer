@@ -117,6 +117,39 @@ test_swap_lean_debian() {
     _swap_lean "$IMG_TRIXIE" swap_grub /etc/default/grub "quiet" update-grub
 }
 
+# With /etc/default/grub.d, as on cloud images, the arguments go in a drop-in
+# read last, and none are left in /etc/default/grub.
+test_swap_grub_d() {
+    in_container "$IMG_TRIXIE" '
+        . test/data/swap/setup.sh
+        swap_grub
+        sed -i "s/\"quiet\"/\"quiet zswap.enabled=0\"/" /etc/default/grub
+        mkdir -p /etc/default/grub.d
+        echo "GRUB_CMDLINE_LINUX_DEFAULT=\"console=ttyS0\"" > /etc/default/grub.d/50-cloudimg-settings.cfg
+        # Print the arguments that GRUB would read.
+        grub_args() {
+            (
+                . /etc/default/grub
+                for cfg in /etc/default/grub.d/*.cfg; do . "$cfg"; done
+                echo "$GRUB_CMDLINE_LINUX_DEFAULT"
+            )
+        }
+        primer_run -s swap install
+        assert_equal 0 "$PRIMER_RC" "install status"
+        assert_equal "console=ttyS0 $(swap_zswap_args 20)" "$(grub_args)"
+        assert_true grep -qxF "GRUB_CMDLINE_LINUX_DEFAULT=\"quiet\"" /etc/default/grub
+        assert_contains "update-grub" "$(mock_calls)" "boot loader updated"
+
+        mock_reset
+        primer_run -s swap install
+        assert_equal "" "$(mock_calls)" "boot loader not updated again"
+
+        primer_run -s swap clean
+        assert_equal 0 "$PRIMER_RC" "clean status"
+        assert_false [ -e /etc/default/grub.d/99-primer-swap.cfg ]
+        assert_equal "console=ttyS0" "$(grub_args)"'
+}
+
 # Raspberry Pi: a single line in cmdline.txt.
 test_swap_cmdline_txt() {
     in_container "$IMG_ALPINE" '
