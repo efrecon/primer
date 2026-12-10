@@ -24,7 +24,48 @@ test_swap_sizes() {
         assert_false _primer_step_swap_kib 1.5G 262144
         assert_false _primer_step_swap_kib 0.0001 262144
         assert_false _primer_step_swap_kib 0.5.1 262144
-        assert_false _primer_step_swap_kib "" 262144'
+        assert_false _primer_step_swap_kib "" 262144
+        assert_equal 1048576 "$(_primer_step_swap_kib 4 262144)" "largest fraction"
+        assert_false _primer_step_swap_kib 4.5 262144
+        assert_false _primer_step_swap_kib 8192 262144
+        assert_false _primer_step_swap_kib 1234567890G 262144'
+}
+
+# Kernel arguments keep the quotes of the assignment, and what follows it.
+test_swap_assign() {
+    unit "$IMG_ALPINE" '
+        unit_step swap
+        f=/tmp/grub
+        q=$(printf "\047")
+        printf "%s\n" "A=${q}quiet zswap.enabled=0${q} # single" > "$f"
+        _primer_step_swap_assign "$f" A "zswap.enabled=1"
+        assert_equal "A=${q}quiet zswap.enabled=1${q} # single" "$(cat "$f")" "single quotes"
+        printf "%s\n" "A=\"quiet\" # double" > "$f"
+        _primer_step_swap_assign "$f" A "zswap.enabled=1"
+        assert_equal "A=\"quiet zswap.enabled=1\" # double" "$(cat "$f")" "double quotes"
+        printf "%s\n" "A=quiet # bare" > "$f"
+        _primer_step_swap_assign "$f" A "zswap.enabled=1"
+        assert_equal "A=\"quiet zswap.enabled=1\" # bare" "$(cat "$f")" "no quotes"'
+}
+
+# A block of the step in the configuration of dmcrypt that never ends only
+# loses its marker.
+test_swap_dmcrypt_unterminated() {
+    unit "$IMG_ALPINE" '
+        unit_step swap
+        mkdir -p /etc/conf.d
+        printf "%s\n" "# Managed by primer, swap step" "swap=primerswap" "target=other" > /etc/conf.d/dmcrypt
+        _primer_step_swap_dmcrypt 0
+        assert_equal "swap=primerswap
+target=other" "$(cat /etc/conf.d/dmcrypt)"'
+}
+
+# A lone unknown option at the end is skipped.
+test_swap_unknown_option() {
+    unit "$IMG_ALPINE" '
+        unit_step swap
+        primer_step_swap option --profile server --bogus
+        assert_equal server "$PRIMER_STEP_SWAP_PROFILE"'
 }
 
 test_swap_profiles() {
@@ -63,7 +104,9 @@ test_swap_profiles() {
         assert_false profile "PRIMER_STEP_SWAP_FILE=/swap file"
         assert_false profile "PRIMER_STEP_SWAP_FILE=/swap'"'"';reboot;'"'"'"
         assert_false profile "PRIMER_STEP_SWAP_FILE=/swap#file"
-        assert_false profile PRIMER_STEP_SWAP_PROFILE=zram'
+        assert_false profile PRIMER_STEP_SWAP_PROFILE=zram
+        assert_false profile PRIMER_STEP_SWAP_PROFILE=none PRIMER_STEP_SWAP_FILE=swapfile
+        assert_false profile PRIMER_STEP_SWAP_PROFILE=zram PRIMER_STEP_SWAP_OOMD=earlyoom PRIMER_STEP_SWAP_FILE=swapfile'
 }
 
 # A /tmp tmpfs that, with zram, can claim all the memory is reported.
