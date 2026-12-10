@@ -56,7 +56,10 @@ first boot loader it finds:
 
 1. `grubby`, as on Fedora.
 2. `GRUB_CMDLINE_LINUX_DEFAULT` in `/etc/default/grub`, then `update-grub`,
-   `grub-mkconfig` or `grub2-mkconfig`.
+   `grub-mkconfig` or `grub2-mkconfig`. When `/etc/default/grub.d` exists, the
+   arguments are appended in `/etc/default/grub.d/99-primer-swap.cfg`
+   instead, so the files there, e.g. those of cloud images, cannot reset
+   them.
 3. `default_kernel_opts` in `/etc/update-extlinux.conf`, then
    `update-extlinux`, as on Alpine.
 4. `/boot/firmware/cmdline.txt` or `/boot/cmdline.txt`, as on Raspberry Pi.

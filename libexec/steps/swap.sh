@@ -42,6 +42,7 @@ _PRIMER_STEP_SWAP_SYSCTL=/etc/sysctl.d/90-primer-swap.conf
 _PRIMER_STEP_SWAP_ZRAMGEN=/etc/systemd/zram-generator.conf.d/primer-swap.conf
 _PRIMER_STEP_SWAP_ZRAMMASK=/etc/systemd/zram-generator.conf
 _PRIMER_STEP_SWAP_ZRAMINIT=/etc/local.d/primer-swap.start
+_PRIMER_STEP_SWAP_GRUBD=/etc/default/grub.d/99-primer-swap.cfg
 
 # zswap kernel parameters handled by the step.
 _PRIMER_STEP_SWAP_ZSWAP_PARAMS="enabled compressor max_pool_percent shrinker_enabled zpool"
@@ -429,6 +430,30 @@ _primer_step_swap_assign() {
     _primer_step_swap_update "$1" "$_sv_tmp"
 }
 
+# Set the zswap arguments of GRUB to $1. They go in a drop-in when
+# /etc/default/grub.d exists, as its files, e.g. those of cloud images, are read
+# after /etc/default/grub and can reset it. Succeeds when the configuration
+# changed.
+_primer_step_swap_grubcfg() {
+    if ! [ -d "$(dirname "$_PRIMER_STEP_SWAP_GRUBD")" ]; then
+        _primer_step_swap_assign /etc/default/grub GRUB_CMDLINE_LINUX_DEFAULT "$1"
+        return
+    fi
+    _gc_old=$(cat "$_PRIMER_STEP_SWAP_GRUBD" 2>/dev/null || true)
+    if [ -n "$1" ]; then
+        # shellcheck disable=SC2016 # expanded by GRUB, when it reads the file
+        printf 'GRUB_CMDLINE_LINUX_DEFAULT="${GRUB_CMDLINE_LINUX_DEFAULT} %s"\n' "$1" |
+            _primer_step_swap_write "$_PRIMER_STEP_SWAP_GRUBD"
+    else
+        _primer_step_swap_remove "$_PRIMER_STEP_SWAP_GRUBD"
+    fi
+    _gc_rc=1
+    # Arguments left in /etc/default/grub would come first, and lose anyway.
+    _primer_step_swap_assign /etc/default/grub GRUB_CMDLINE_LINUX_DEFAULT "" && _gc_rc=0
+    [ "$_gc_old" != "$(cat "$_PRIMER_STEP_SWAP_GRUBD" 2>/dev/null || true)" ] && _gc_rc=0
+    return "$_gc_rc"
+}
+
 # Regenerate the configuration of GRUB from /etc/default/grub.
 _primer_step_swap_grub() {
     if primer_utils_syscmd_exists update-grub; then
@@ -457,8 +482,8 @@ _primer_step_swap_cmdline() {
             $PRIMER_OS_SUDO grubby --update-kernel=ALL --args="$1"
         fi
     elif [ -f /etc/default/grub ]; then
-        if _primer_step_swap_assign /etc/default/grub GRUB_CMDLINE_LINUX_DEFAULT "$1"; then
-            yush_info "Set kernel arguments in /etc/default/grub: ${1:-none}"
+        if _primer_step_swap_grubcfg "$1"; then
+            yush_info "Set kernel arguments for GRUB: ${1:-none}"
             _primer_step_swap_grub
         fi
     elif [ -f /etc/update-extlinux.conf ]; then
