@@ -372,6 +372,25 @@ test_swap_zram_debian() {
         assert_false [ -e /etc/sysctl.d/90-primer-swap.conf ]'
 }
 
+# systemd-oomd also kills on swap use, through a drop-in removed when another
+# OOM killer, or none, is chosen.
+test_swap_oomd_debian() {
+    in_container "$IMG_TRIXIE" '
+        . test/data/swap/setup.sh
+        swap_stub systemctl oomctl
+        slice=/etc/systemd/system/-.slice.d/90-primer-swap.conf
+        primer_run -s swap --swap:oomd systemd-oomd install
+        assert_equal 0 "$PRIMER_RC" "install status"
+        assert_true grep -qxF "ManagedOOMSwap=kill" "$slice"
+        primer_run -s swap install
+        assert_equal 0 "$PRIMER_RC" "no OOM killer status"
+        assert_false [ -e "$slice" ]
+        primer_run -s swap --swap:oomd systemd-oomd install
+        primer_run -s swap clean
+        assert_equal 0 "$PRIMER_RC" "clean status"
+        assert_false [ -e "$slice" ]'
+}
+
 # Outside containers, swap is turned on and off at once.
 test_swap_runtime() {
     unit "$IMG_ALPINE" '

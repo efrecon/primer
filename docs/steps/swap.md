@@ -137,7 +137,11 @@ step fails on other init systems.
 
 Userspace OOM killer to install and enable: `systemd-oomd`, `earlyoom`, or
 empty for none. Required by the `zram` profile, optional otherwise.
-`systemd-oomd` needs systemd.
+`systemd-oomd` needs systemd. With `systemd-oomd`, the step also writes
+`/etc/systemd/system/-.slice.d/90-primer-swap.conf` with
+`ManagedOOMSwap=kill`, so that it kills when swap is almost full: Debian and
+Ubuntu only enable kills on memory pressure, and only in user sessions. The
+file is removed when `--oomd` changes, and by `clean`.
 
 ## Environment Variables
 
