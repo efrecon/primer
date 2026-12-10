@@ -183,7 +183,12 @@ test_cli_amalgamation() {
         chmod a+x /tmp/primer.sh
         out=$(/tmp/primer.sh -v notice -s compose install 2>&1)
         assert_contains "Docker compose is now a Docker CLI plugin" "$out"
-        assert_true /tmp/primer.sh --help'
+        assert_true /tmp/primer.sh --help
+        # Parts of steps are inlined, and run from the single file.
+        assert_true grep -q "^_primer_step_swap_kib()" /tmp/primer.sh
+        run /tmp/primer.sh -s swap --swap:profile bogus install
+        assert_false [ "$RUN_RC" = 0 ]
+        assert_contains "Unknown swap profile: bogus" "$RUN_ERR"'
 }
 
 

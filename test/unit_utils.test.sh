@@ -132,6 +132,26 @@ test__primer_utils_is_function_debian() {
         assert_false _primer_utils_is_function no_such_thing'
 }
 
+# Parts in a directory named after the step are loaded right after it, in
+# alphabetical order: only .sh files, not those of sub-directories.
+test_primer_utils_load_parts() {
+    unit "$IMG_ALPINE" "$UTILS_STEPS_FIXTURE"'
+        mkdir -p /tmp/a/baz/sub
+        echo "primer_step_baz() { _primer_step_baz_one; _primer_step_baz_two; }" > /tmp/a/baz.sh
+        echo "_primer_step_baz_one() { echo one; }; ORDER=\"\${ORDER:-}one\"" > /tmp/a/baz/one.sh
+        echo "_primer_step_baz_two() { echo two; }; ORDER=\"\${ORDER:-}two\"" > /tmp/a/baz/two.sh
+        echo "_primer_step_baz_one() { echo txt; }" > /tmp/a/baz/one.txt
+        echo "_primer_step_baz_two() { echo sub; }" > /tmp/a/baz/sub/two.sh
+        primer_utils_load baz
+        assert_equal "one
+two" "$(primer_step_baz)"
+        assert_equal onetwo "$ORDER" "alphabetical order"
+        assert_equal /tmp/a/baz.sh "$PRIMER_STEP__BAZ_PATH" "path of the step, not of a part"
+        # Steps without parts load as before
+        primer_utils_load bar
+        assert_equal bar-b "$(primer_step_bar)"'
+}
+
 test_primer_utils_loadif() {
     unit "$IMG_ALPINE" "$UTILS_STEPS_FIXTURE"'
         primer_utils_loadif bar

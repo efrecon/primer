@@ -56,6 +56,15 @@ or new installation steps:
   + All exported variables should start with `PRIMER_STEP_XXX_`. The `XXX` is
     the same as the name of the module, though in uppercase.
   + There should be as little exported variables as possible, preferably none.
+  + A long step can move its helpers to *parts*: the `.sh` files of a
+    directory named after the step, next to its implementation, e.g.
+    `xxx/zram.sh` next to `xxx.sh`. [`swap`](../libexec/steps/swap.sh) is an
+    example. Primer sources the parts right after `xxx.sh`, in alphabetical
+    order. Parts only define internal functions, starting with
+    `_primer_step_xxx_`: no code runs when they are loaded, and they never
+    source each other. Settings, constants and `primer_step_xxx` stay in
+    `xxx.sh`, where the `env` and `info` commands look for settings. The
+    amalgamation inlines the parts after all steps.
 
 ### Step Lifecycle
 
@@ -77,8 +86,8 @@ example. When primer runs, it:
    as `install`, not the reverse.
 
 Step files are found in `libexec/steps`, or in the directories given with
-`-p`, and are only loaded when a step is first used. Primer aborts when the
-file does not define `primer_step_xxx`.
+`-p`, and are only loaded, together with their parts, when a step is first
+used. Primer aborts when the file does not define `primer_step_xxx`.
 
 Each action must follow these rules:
 
