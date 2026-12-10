@@ -241,6 +241,9 @@ UTILS_OWNERSHIP_TEST='
     assert_equal "750 root root" "$(stat -c "%a %U %G" /tmp/tree/sub/file)"
     primer_utils_path_ownership /tmp/tree --perm u=rw,g=r,o=
     assert_equal "640" "$(stat -c "%a" /tmp/tree/sub/file)"
+    # A lone unknown option at the end is skipped
+    primer_utils_path_ownership /tmp/tree --perm 750 --bogus
+    assert_equal "750" "$(stat -c "%a" /tmp/tree/sub/file)"
     # Everything from a reference file
     touch /tmp/reference
     chown bob:users /tmp/reference

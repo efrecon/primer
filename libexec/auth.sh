@@ -131,7 +131,10 @@ primer_auth_user_add() {
                 --pass*)
                     _password=$2; shift 2;;
                 -*)
-                    yush_warn "Unknown option: $1 !"; shift 2;;
+                    yush_warn "Unknown option: $1 !"
+                    shift
+                    if [ "$#" -gt 0 ]; then shift; fi
+                    ;;
                 *)
                     break;;
             esac
@@ -232,7 +235,10 @@ primer_auth_user_mod() {
                 --pass*)
                     _password=$2; shift 2;;
                 -*)
-                    yush_warn "Unknown option: $1 !"; shift 2;;
+                    yush_warn "Unknown option: $1 !"
+                    shift
+                    if [ "$#" -gt 0 ]; then shift; fi
+                    ;;
                 *)
                     break;;
             esac
