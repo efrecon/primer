@@ -42,7 +42,8 @@ file.
 
 The swap file is filled with `fallocate` on ext4 and xfs, and with `dd`
 elsewhere, after turning copy-on-write off on btrfs. It is added to
-`/etc/fstab`, replacing any previous entry for the same file. The step fails
+`/etc/fstab`, replacing any previous entry for the same file, after a marker
+comment that lets the step find it again. The step fails
 when the file exists but is not a swap area, or when its file system has not
 enough free space. A swap file of the requested size is kept as it is.
 
@@ -82,8 +83,9 @@ disk swap smaller than the memory because of [`--max`](#--max), or with
 The step never changes the running kernel from a container, as swap, sysfs and
 sysctl are those of the host: it only writes the configuration.
 
-Running `install` again, or with another profile, converges to the requested
-profile without leaving the previous one behind. `clean` turns off and removes
+Running `install` again, with another profile or another
+[`--file`](#--file), converges to the requested profile without leaving the
+previous one behind. `clean` turns off and removes
 the swap file when it is a swap area or one of its entries points to it, its
 entries in `/etc/fstab`, `/etc/crypttab` and `/etc/conf.d/dmcrypt`, the files
 the step wrote (they start with a marker comment) and all the `zswap.*` kernel

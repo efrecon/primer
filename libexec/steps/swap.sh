@@ -349,18 +349,23 @@ _primer_step_swap_update() {
 
 # Remove the lines of the table $1, e.g. /etc/fstab, whose first field is one
 # of the space-separated keys $2 and, when $3 is not empty, whose third field
-# is $3. Then append the line $4 when not empty. Succeeds when the table
-# changed.
+# is $3. Then append the line $4 when not empty, after the marker, so the step
+# can find its entries again. Markers go with the lines they precede. Succeeds
+# when the table changed.
 _primer_step_swap_table() {
     [ -f "$1" ] || [ -n "${4:-}" ] || return 1
     _st_tmp=$(mktemp)
     if [ -f "$1" ]; then
         $PRIMER_OS_SUDO cat "$1" |
-            awk -v k="$2" -v t="$3" '
+            awk -v k="$2" -v t="$3" -v m="$_PRIMER_STEP_SWAP_MARKER" '
+                function gone() { return ($1 in s) && (t == "" || $3 == t) }
                 BEGIN { n = split(k, a, " "); for (i = 1; i <= n; i++) s[a[i]] = 1 }
-                !(($1 in s) && (t == "" || $3 == t))' > "$_st_tmp"
+                held && !gone() { print m }
+                { held = 0 }
+                $0 == m { held = 1; next }
+                !gone()' > "$_st_tmp"
     fi
-    [ -n "${4:-}" ] && printf %s\\n "$4" >> "$_st_tmp"
+    [ -n "${4:-}" ] && printf '%s\n%s\n' "$_PRIMER_STEP_SWAP_MARKER" "$4" >> "$_st_tmp"
     _primer_step_swap_update "$1" "$_st_tmp"
 }
 
@@ -612,12 +617,49 @@ _primer_step_swap_file_ok() {
     fi
 }
 
-# Turn off and remove the swap file and its entries in /etc/fstab,
+# Print the swap file that the step set up last, from its entries in
+# /etc/crypttab, the dmcrypt configuration or /etc/fstab. Nothing when none.
+_primer_step_swap_previous() {
+    _pv_file=
+    if [ -f /etc/crypttab ]; then
+        _pv_file=$($PRIMER_OS_SUDO cat /etc/crypttab |
+            awk -v n="$_PRIMER_STEP_SWAP_MAPPER" '$1 == n { print $2; exit }')
+    fi
+    if [ -z "$_pv_file" ] && [ -f /etc/conf.d/dmcrypt ]; then
+        _pv_file=$(sed -n "/^$_PRIMER_STEP_SWAP_MARKER\$/,/^# End of primer swap step\$/s/^source='\(.*\)'\$/\1/p" /etc/conf.d/dmcrypt)
+    fi
+    if [ -z "$_pv_file" ] && [ -f /etc/fstab ]; then
+        _pv_file=$($PRIMER_OS_SUDO cat /etc/fstab |
+            awk -v m="$_PRIMER_STEP_SWAP_MARKER" -v d="/dev/mapper/$_PRIMER_STEP_SWAP_MAPPER" '
+                held && $3 == "swap" && $1 != d { print $1; exit }
+                { held = ($0 == m) }')
+    fi
+    printf %s "$_pv_file"
+}
+
+# Turn off and remove the swap file that the step set up last, when it is not
+# the one of the settings, i.e. --file changed.
+_primer_step_swap_file_moved() {
+    _fm_prev=$(_primer_step_swap_previous)
+    if [ -n "$_fm_prev" ] && [ "$_fm_prev" != "$PRIMER_STEP_SWAP_FILE" ]; then
+        yush_notice "Swap file moves from $_fm_prev to $PRIMER_STEP_SWAP_FILE"
+        _primer_step_swap_file_drop "$_fm_prev"
+    fi
+}
+
+# Turn off and remove the swap file of the settings, and the one that the step
+# set up last.
+_primer_step_swap_file_remove() {
+    _primer_step_swap_file_moved
+    _primer_step_swap_file_drop "$PRIMER_STEP_SWAP_FILE"
+}
+
+# Turn off and remove the swap file $1 and its entries in /etc/fstab,
 # /etc/crypttab and the dmcrypt configuration. The file is only removed when it
 # is a swap area or one of these entries points to it, and kept with a warning
 # otherwise.
-_primer_step_swap_file_remove() {
-    _fr_file=$PRIMER_STEP_SWAP_FILE
+_primer_step_swap_file_drop() {
+    _fr_file=$1
     _fr_map=/dev/mapper/$_PRIMER_STEP_SWAP_MAPPER
     _fr_ours=0
     if _primer_step_swap_has /etc/fstab 1 "$_fr_file" swap ||
@@ -696,13 +738,14 @@ _primer_step_swap_file_install() {
         return 1
     fi
 
+    _primer_step_swap_file_moved
     if _primer_step_swap_file_ok "$_swap_disk"; then
         yush_notice "Swap file $_fi_file already set up"
         # Swapped-out memory must only be readable by root.
         $PRIMER_OS_SUDO chown 0:0 "$_fi_file"
         $PRIMER_OS_SUDO chmod 600 "$_fi_file"
     else
-        _primer_step_swap_file_remove
+        _primer_step_swap_file_drop "$_fi_file"
         if [ -e "$_fi_file" ]; then
             yush_error "$_fi_file exists and is not a swap file, not touching it"
             return 1
