@@ -31,7 +31,10 @@ primer_step_disk() {
                     --overwrite)
                         PRIMER_STEP_DISK_OVERWRITE=$2; shift 2;;
                     -*)
-                        yush_warn "Unknown option: $1 !"; shift 2;;
+                        yush_warn "Unknown option: $1 !"
+                        shift
+                        if [ "$#" -gt 0 ]; then shift; fi
+                        ;;
                     *)
                         break;;
                 esac

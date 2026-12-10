@@ -35,7 +35,10 @@ primer_step_firewall() {
                     --type)
                         PRIMER_STEP_FIREWALL_TYPE=$2; shift 2;;
                     -*)
-                        yush_warn "Unknown option: $1 !"; shift 2;;
+                        yush_warn "Unknown option: $1 !"
+                        shift
+                        if [ "$#" -gt 0 ]; then shift; fi
+                        ;;
                     *)
                         break;;
                 esac

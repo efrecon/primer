@@ -20,7 +20,10 @@ primer_step_packages() {
                     --fresh)
                         PRIMER_STEP_PACKAGES_FRESH=$2; shift 2;;
                     -*)
-                        yush_warn "Unknown option: $1 !"; shift 2;;
+                        yush_warn "Unknown option: $1 !"
+                        shift
+                        if [ "$#" -gt 0 ]; then shift; fi
+                        ;;
                     *)
                         break;;
                 esac
