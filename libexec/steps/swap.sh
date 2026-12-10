@@ -86,16 +86,18 @@ primer_step_swap() {
                     yush_warn "Profile none is discouraged: without swap, the kernel cannot move cold pages out of memory"
                     _primer_step_swap_clean
                     ;;
+                # The new tier goes first, so the pages of the old one have
+                # somewhere to go when it is turned off.
                 zram)
-                    _primer_step_swap_file_remove
                     _primer_step_swap_zram_install
+                    _primer_step_swap_file_remove
                     _primer_step_swap_sysctl_install
                     _primer_step_swap_zswap 0
                     _primer_step_swap_oomd
                     ;;
                 *)
-                    _primer_step_swap_zram_remove all
                     _primer_step_swap_file_install
+                    _primer_step_swap_zram_remove all
                     _primer_step_swap_sysctl_remove
                     _primer_step_swap_zswap 1
                     if [ -n "$PRIMER_STEP_SWAP_OOMD" ]; then
