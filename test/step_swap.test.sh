@@ -239,6 +239,22 @@ source='"'"'/swapfile'"'"'
         assert_false [ -e /swapfile ]'
 }
 
+# The dmcrypt block of the step only claims the file it points to.
+test_swap_encrypt_alpine_foreign() {
+    in_container "$IMG_ALPINE" '
+        . test/data/swap/setup.sh
+        swap_stub rc-update
+        primer_run -s swap --swap:encrypt 1 install
+        assert_equal 0 "$PRIMER_RC" "install status"
+        echo "precious" > /precious
+        primer_run -s swap --swap:encrypt 1 --swap:file /precious install
+        assert_false [ "$PRIMER_RC" = 0 ]
+        assert_equal precious "$(cat /precious)" "after install"
+        primer_run -s swap --swap:file /precious clean
+        assert_equal 0 "$PRIMER_RC" "clean status"
+        assert_equal precious "$(cat /precious)" "after clean"'
+}
+
 # zram under OpenRC: a local script, sysctl and a real earlyoom. zswap is
 # disabled and the earlier swap file removed.
 test_swap_zram_alpine() {
