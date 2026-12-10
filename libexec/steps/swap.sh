@@ -670,6 +670,9 @@ _primer_step_swap_file_install() {
 
     if _primer_step_swap_file_ok "$_swap_disk"; then
         yush_notice "Swap file $_fi_file already set up"
+        # Swapped-out memory must only be readable by root.
+        $PRIMER_OS_SUDO chown 0:0 "$_fi_file"
+        $PRIMER_OS_SUDO chmod 600 "$_fi_file"
     else
         _primer_step_swap_file_remove
         if [ -e "$_fi_file" ]; then

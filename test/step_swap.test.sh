@@ -95,13 +95,15 @@ _swap_lean() {
         assert_contains "'"$4"' $(swap_zswap_args 20)\"" "$(cat '"$3"')"
         assert_contains "'"$5"'" "$(mock_calls)" "boot loader updated"
 
-        # Second run: nothing changes.
+        # Second run: nothing changes, but the mode of the swap file.
         mock_reset
+        chmod 644 /swapfile
         fstab=$(cat /etc/fstab)
         boot=$(cat '"$3"')
         primer_run -s swap install
         assert_equal 0 "$PRIMER_RC" "second install status"
         assert_contains "already set up" "$PRIMER_ERR"
+        assert_equal 600 "$(stat -c %a /swapfile)" "mode restored"
         assert_equal "$fstab" "$(cat /etc/fstab)" "fstab after second run"
         assert_equal "$boot" "$(cat '"$3"')" "boot loader after second run"
         assert_equal "" "$(mock_calls)" "boot loader not updated again"'
