@@ -43,6 +43,7 @@ _PRIMER_STEP_SWAP_ZRAMGEN=/etc/systemd/zram-generator.conf.d/primer-swap.conf
 _PRIMER_STEP_SWAP_ZRAMMASK=/etc/systemd/zram-generator.conf
 _PRIMER_STEP_SWAP_ZRAMINIT=/etc/local.d/primer-swap.start
 _PRIMER_STEP_SWAP_GRUBD=/etc/default/grub.d/99-primer-swap.cfg
+_PRIMER_STEP_SWAP_OOMDSLICE=/etc/systemd/system/-.slice.d/90-primer-swap.conf
 
 # zswap kernel parameters handled by the step.
 _PRIMER_STEP_SWAP_ZSWAP_PARAMS="enabled compressor max_pool_percent shrinker_enabled zpool"
@@ -79,6 +80,7 @@ primer_step_swap() {
             ;;
         "install")
             _primer_step_swap_profile
+            _primer_step_swap_oomd_policy
             case "$PRIMER_STEP_SWAP_PROFILE" in
                 none)
                     yush_warn "Profile none is discouraged: without swap, the kernel cannot move cold pages out of memory"
@@ -115,6 +117,7 @@ _primer_step_swap_clean() {
     _primer_step_swap_zram_remove ours
     _primer_step_swap_sysctl_remove
     _primer_step_swap_cmdline ""
+    _primer_step_swap_remove "$_PRIMER_STEP_SWAP_OOMDSLICE"
     yush_notice "Userspace OOM killers are left in place"
 }
 
@@ -890,6 +893,17 @@ _primer_step_swap_sysctl_remove() {
 
 #### OOM killer ###############################################################
 
+# Make systemd-oomd kill when swap is almost full, or remove that policy when
+# systemd-oomd is not the OOM killer of the step. Debian and Ubuntu only kill on
+# memory pressure, in user sessions: a full zram would go unnoticed.
+_primer_step_swap_oomd_policy() {
+    if [ "$PRIMER_STEP_SWAP_OOMD" = "systemd-oomd" ]; then
+        printf '[Slice]\nManagedOOMSwap=kill\n' | _primer_step_swap_write "$_PRIMER_STEP_SWAP_OOMDSLICE"
+    else
+        _primer_step_swap_remove "$_PRIMER_STEP_SWAP_OOMDSLICE"
+    fi
+}
+
 # Install, enable and start the userspace OOM killer, checked by
 # _primer_step_swap_profile. Fails when it cannot be installed.
 _primer_step_swap_oomd() {
@@ -916,5 +930,8 @@ _primer_step_swap_oomd() {
     fi
     yush_notice "Enabling $PRIMER_STEP_SWAP_OOMD"
     primer_os_service enable "$PRIMER_STEP_SWAP_OOMD"
+    if [ "$PRIMER_STEP_SWAP_OOMD" = "systemd-oomd" ] && _primer_step_swap_live; then
+        $PRIMER_OS_SUDO systemctl daemon-reload
+    fi
     primer_os_service start "$PRIMER_STEP_SWAP_OOMD"
 }
