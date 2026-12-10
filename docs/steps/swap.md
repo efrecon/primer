@@ -1,0 +1,185 @@
+# swap
+
+`swap` configures swap from a single profile name.
+
+## Description
+
+Each profile is a ready-made combination of [zswap], [zram] and disk swap.
+Sizes are fractions of the total memory of the host (`MemTotal` in
+`/proc/meminfo`), written `R` below, so the same configuration works on hosts
+of any size.
+
+| Profile   | zswap        | Disk swap  | zram       |
+| --------- | ------------ | ---------- | ---------- |
+| `none`    | –            | –          | –          |
+| `desktop` | on, pool 20% | `1 × R`    | –          |
+| `lean`    | on, pool 20% | `0.5 × R`  | –          |
+| `server`  | on, pool 10% | `0.25 × R` | –          |
+| `zram`    | off          | –          | `0.5 × R`  |
+
+- `none` is for hosts that must not swap, where an immediate OOM kill is
+  preferred over slowing down. It removes what the step set up. It is
+  discouraged: even a small swap lets the kernel move cold pages out and keep
+  the page cache for the working set.
+- `desktop` is for workstations and laptops on SSD: recent pages stay
+  compressed, cold pages go to disk, and hibernation works.
+- `lean`, the default, is for general-purpose machines.
+- `server` is for database and batch servers: a small, predictable compressed
+  pool, and most of the memory left to the workload.
+- `zram` is for diskless hosts, SD or eMMC storage, or hosts that must keep
+  secrets off disk. It needs a userspace OOM killer, see
+  [`--oomd`](#--oomd): a full zram never moves its pages elsewhere, and the
+  host can hang in reclaim for minutes. Never use it on servers: zram is not
+  charged to any cgroup.
+
+zswap profiles use a swap file behind zswap, a compressed cache that moves cold
+pages to disk as pressure rises. They turn off any zram swap, including the one
+that Fedora sets up with `zram-generator`, which they mask with an empty
+`/etc/systemd/zram-generator.conf`: zram in front of disk swap fills up with
+the first, usually cold, pages swapped out, and sends the working set to disk.
+For the same reason, the `zram` profile disables zswap and removes the swap
+file.
+
+The swap file is filled with `fallocate` on ext4 and xfs, and with `dd`
+elsewhere, after turning copy-on-write off on btrfs. It is added to
+`/etc/fstab`, replacing any previous entry for the same file. The step fails
+when the file exists but is not a swap area, or when its file system has not
+enough free space. A swap file of the requested size is kept as it is.
+
+zswap settings are applied at once, through
+`/sys/module/zswap/parameters`, and at boot, on the kernel command line:
+`zswap.enabled=1`, `zswap.compressor`, `zswap.max_pool_percent`,
+`zswap.shrinker_enabled=1`, so cold pages move to disk before the pool fills
+up, and `zswap.zpool=zsmalloc`. The `zram` profile sets `zswap.enabled=0`
+instead. The step replaces all `zswap.*` arguments in the configuration of the
+first boot loader it finds:
+
+1. `grubby`, as on Fedora.
+2. `GRUB_CMDLINE_LINUX_DEFAULT` in `/etc/default/grub`, then `update-grub`,
+   `grub-mkconfig` or `grub2-mkconfig`.
+3. `default_kernel_opts` in `/etc/update-extlinux.conf`, then
+   `update-extlinux`, as on Alpine.
+4. `/boot/firmware/cmdline.txt` or `/boot/cmdline.txt`, as on Raspberry Pi.
+
+Without any of them, zswap settings only last until reboot, with a warning.
+
+The `zram` profile sets up `zram0`. Under systemd, it installs
+`zram-generator` and writes a drop-in to
+`/etc/systemd/zram-generator.conf.d/primer-swap.conf`. Under OpenRC, it writes
+the script `/etc/local.d/primer-swap.start` and enables the `local` service.
+Elsewhere, zram swap only lasts until reboot. It also sets `vm.page-cluster` to
+`0` in `/etc/sysctl.d/90-primer-swap.conf`: reading 8 pages at a time is a disk
+optimisation that only pollutes the cache with zram.
+
+The step warns when `/tmp` is a tmpfs that, with zram, can claim all the
+memory, and when hibernation cannot work with the `desktop` profile: with a
+disk swap smaller than the memory because of [`--max`](#--max), or with
+[`--encrypt`](#--encrypt).
+
+The step never changes the running kernel from a container, as swap, sysfs and
+sysctl are those of the host: it only writes the configuration.
+
+Running `install` again, or with another profile, converges to the requested
+profile without leaving the previous one behind. `clean` turns off and removes
+the swap file when it is a swap area or one of its entries points to it, its
+entries in `/etc/fstab`, `/etc/crypttab` and `/etc/conf.d/dmcrypt`, the files
+the step wrote (they start with a marker comment) and all the `zswap.*` kernel
+arguments. Userspace OOM killers are left in place.
+
+## Options
+
+### `--profile`
+
+Profile, one of `none`, `desktop`, `lean`, `server` or `zram`. Defaults to
+`lean`.
+
+### `--size`
+
+Size of the main tier of the profile, the disk swap or zram, overriding the one
+of the profile: a fraction of the memory, e.g. `0.3`, or an absolute size with
+a `K`, `M`, `G` or `T` suffix, e.g. `8G`. Sizes are rounded down to MiB.
+
+### `--max`
+
+Upper bound for the size of the disk swap, in the same format as
+[`--size`](#--size), e.g. `32G`, so that `1 × R` stays reasonable on hosts
+with a lot of memory.
+
+### `--file`
+
+Absolute path of the swap file, without spaces. Defaults to `/swapfile`.
+
+### `--algorithm`
+
+Compression algorithm for zswap or zram. Defaults to `zstd`, use `lz4` for
+lower latency.
+
+### `--pool`
+
+Maximum size of the zswap pool, in percent of the memory, overriding the one of
+the profile.
+
+### `--encrypt`
+
+The value of this option should be a boolean (`yes`/`no`, `true`/`false`,
+`on`/`off`, an integer). When it is true, the swap file is encrypted with a
+random key at every boot, so secrets swapped out do not survive on disk. This
+breaks hibernation. Under systemd, the file is added to `/etc/crypttab` as
+`primerswap`. Under OpenRC, it is added to `/etc/conf.d/dmcrypt`, and
+`cryptsetup` is installed. Both mount `/dev/mapper/primerswap` as swap. The
+step fails on other init systems.
+
+### `--oomd`
+
+Userspace OOM killer to install and enable: `systemd-oomd`, `earlyoom`, or
+empty for none. Required by the `zram` profile, optional otherwise.
+`systemd-oomd` needs systemd.
+
+## Environment Variables
+
+### `PRIMER_STEP_SWAP_PROFILE`
+
+This environment variable is the same as the [`--profile`](#--profile) option.
+
+### `PRIMER_STEP_SWAP_SIZE`
+
+This environment variable is the same as the [`--size`](#--size) option.
+
+### `PRIMER_STEP_SWAP_MAX`
+
+This environment variable is the same as the [`--max`](#--max) option.
+
+### `PRIMER_STEP_SWAP_FILE`
+
+This environment variable is the same as the [`--file`](#--file) option.
+
+### `PRIMER_STEP_SWAP_ALGORITHM`
+
+This environment variable is the same as the [`--algorithm`](#--algorithm)
+option.
+
+### `PRIMER_STEP_SWAP_POOL`
+
+This environment variable is the same as the [`--pool`](#--pool) option.
+
+### `PRIMER_STEP_SWAP_ENCRYPT`
+
+This environment variable is the same as the [`--encrypt`](#--encrypt) option.
+
+### `PRIMER_STEP_SWAP_OOMD`
+
+This environment variable is the same as the [`--oomd`](#--oomd) option.
+
+### `PRIMER_STEP_SWAP_MEMINFO`
+
+File to read the total memory from, defaults to `/proc/meminfo`.
+
+## See Also
+
+[disk], and [Debunking zswap and zram myths][down], which most choices of the
+profiles follow.
+
+  [zswap]: https://docs.kernel.org/admin-guide/mm/zswap.html
+  [zram]: https://docs.kernel.org/admin-guide/blockdev/zram.html
+  [disk]: ./disk.md
+  [down]: https://chrisdown.name/2026/03/24/zswap-vs-zram-when-to-use-what.html

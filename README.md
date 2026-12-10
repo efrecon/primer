@@ -277,6 +277,8 @@ How primer drives steps, and the rules steps follow, is described in the
   + Downloads are verified against checksums, given directly or published with
     the release.
 * [`disk`][disk] formats and mounts attached disks.
+* [`swap`][swap] configures swap from a profile: zswap in front of a swap
+  file, or zram, sized as a fraction of the memory.
 * [`wifi`][wifi] connects the host to a wifi network at boot, using ifupdown.
 * [`install`][install] installs (recursively) remote or
   local files onto the host.
@@ -308,6 +310,7 @@ How primer drives steps, and the rules steps follow, is described in the
   [micro]: ./docs/steps/micro.md
   [github]: ./docs/steps/github.md
   [disk]: ./docs/steps/disk.md
+  [swap]: ./docs/steps/swap.md
   [install]: ./docs/steps/install.md
   [freeform]: ./docs/steps/freeform.md
   [ufw]: https://wiki.ubuntu.com/UncomplicatedFirewall
