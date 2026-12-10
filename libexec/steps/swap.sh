@@ -537,9 +537,12 @@ _primer_step_swap_has() {
     [ -f "$1" ] && $PRIMER_OS_SUDO cat "$1" | awk -v f="$2" -v v="$3" '$f == v { found=1 } END { exit !found }'
 }
 
-# Succeed when the dmcrypt configuration of OpenRC has the block of the step.
+# Succeed when the dmcrypt configuration of OpenRC has the block of the step,
+# for the file $1.
 _primer_step_swap_dmcrypt_has() {
-    [ -f /etc/conf.d/dmcrypt ] && grep -qxF "$_PRIMER_STEP_SWAP_MARKER" /etc/conf.d/dmcrypt
+    [ -f /etc/conf.d/dmcrypt ] &&
+        sed -n "/^$_PRIMER_STEP_SWAP_MARKER\$/,/^# End of primer swap step\$/p" /etc/conf.d/dmcrypt |
+            grep -qxF "source='$1'"
 }
 
 # Remove the block of the step from the dmcrypt configuration of OpenRC, and
@@ -565,7 +568,7 @@ _primer_step_swap_file_ok() {
         _primer_step_swap_has /etc/fstab 1 "/dev/mapper/$_PRIMER_STEP_SWAP_MAPPER" || return 1
         _primer_step_swap_has /etc/fstab 1 "$_fo_file" && return 1
         if [ "$(_primer_step_swap_init)" = "openrc" ]; then
-            _primer_step_swap_dmcrypt_has
+            _primer_step_swap_dmcrypt_has "$_fo_file"
         else
             _primer_step_swap_has /etc/crypttab 2 "$_fo_file"
         fi
@@ -586,7 +589,7 @@ _primer_step_swap_file_remove() {
     _fr_ours=0
     if _primer_step_swap_has /etc/fstab 1 "$_fr_file" ||
             _primer_step_swap_has /etc/crypttab 2 "$_fr_file" ||
-            _primer_step_swap_dmcrypt_has; then
+            _primer_step_swap_dmcrypt_has "$_fr_file"; then
         _fr_ours=1
     fi
 
