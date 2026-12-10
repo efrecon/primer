@@ -40,7 +40,10 @@ primer_step_users() {
                     --groups)
                         PRIMER_STEP_USERS_GROUPS=$2; shift 2;;
                     -*)
-                        yush_warn "Unknown option: $1 !"; shift 2;;
+                        yush_warn "Unknown option: $1 !"
+                        shift
+                        if [ "$#" -gt 0 ]; then shift; fi
+                        ;;
                     *)
                         break;;
                 esac

@@ -17,7 +17,10 @@ primer_step_lazydocker() {
                     --version)
                         PRIMER_STEP_LAZYDOCKER_VERSION=$2; shift 2;;
                     -*)
-                        yush_warn "Unknown option: $1 !"; shift 2;;
+                        yush_warn "Unknown option: $1 !"
+                        shift
+                        if [ "$#" -gt 0 ]; then shift; fi
+                        ;;
                     *)
                         break;;
                 esac

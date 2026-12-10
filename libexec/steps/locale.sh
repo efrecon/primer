@@ -13,7 +13,10 @@ primer_step_locale() {
                     --locale)
                         PRIMER_STEP_LOCALE_LOCALE="$2"; shift 2;;
                     -*)
-                        yush_warn "Unknown option: $1 !"; shift 2;;
+                        yush_warn "Unknown option: $1 !"
+                        shift
+                        if [ "$#" -gt 0 ]; then shift; fi
+                        ;;
                     *)
                         break;;
                 esac

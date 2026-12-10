@@ -22,7 +22,10 @@ primer_step_machine() {
                     --sha256)
                         PRIMER_STEP_MACHINE_SHA256=$2; shift 2;;
                     -*)
-                        yush_warn "Unknown option: $1 !"; shift 2;;
+                        yush_warn "Unknown option: $1 !"
+                        shift
+                        if [ "$#" -gt 0 ]; then shift; fi
+                        ;;
                     *)
                         break;;
                 esac

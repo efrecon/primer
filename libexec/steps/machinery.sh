@@ -26,7 +26,10 @@ primer_step_machinery() {
                     --commit)
                         PRIMER_STEP_MACHINERY_COMMIT=$2; shift 2;;
                     -*)
-                        yush_warn "Unknown option: $1 !"; shift 2;;
+                        yush_warn "Unknown option: $1 !"
+                        shift
+                        if [ "$#" -gt 0 ]; then shift; fi
+                        ;;
                     *)
                         break;;
                 esac
