@@ -198,6 +198,36 @@ test_swap_switch_profile() {
         assert_not_contains "zswap.max_pool_percent=20" "$conf"'
 }
 
+# Changing the swap file removes the previous one, plain or encrypted.
+test_swap_move_file() {
+    in_container "$IMG_TRIXIE" '
+        . test/data/swap/setup.sh
+        swap_stub systemctl
+        echo "/dev/sda2 none swap defaults 0 0" > /etc/fstab
+        primer_run -s swap install
+        assert_equal 0 "$PRIMER_RC" "install status"
+        primer_run -s swap --swap:file /swap2 install
+        assert_equal 0 "$PRIMER_RC" "moved status"
+        assert_false [ -e /swapfile ]
+        assert_false grep -q "^/swapfile " /etc/fstab
+        assert_true grep -qxF "/swap2 none swap defaults 0 0" /etc/fstab
+        assert_true grep -qxF "/dev/sda2 none swap defaults 0 0" /etc/fstab
+
+        primer_run -s swap --swap:file /swap3 --swap:encrypt 1 install
+        assert_equal 0 "$PRIMER_RC" "encrypted status"
+        assert_false [ -e /swap2 ]
+        primer_run -s swap --swap:file /swap4 --swap:encrypt 1 install
+        assert_equal 0 "$PRIMER_RC" "moved encrypted status"
+        assert_false [ -e /swap3 ]
+        assert_true grep -q "^primerswap /swap4 " /etc/crypttab
+
+        primer_run -s swap clean
+        assert_equal 0 "$PRIMER_RC" "clean status"
+        assert_false [ -e /swap4 ]
+        assert_equal "/dev/sda2 none swap defaults 0 0" "$(cat /etc/fstab)"
+        assert_equal "" "$(cat /etc/crypttab)"'
+}
+
 # A file that is not a swap area is never replaced, nor removed.
 test_swap_foreign_file() {
     in_container "$IMG_ALPINE" '
