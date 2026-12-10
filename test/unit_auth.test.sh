@@ -156,6 +156,9 @@ test_primer_auth_user_add_alpine() {
         primer_auth_user_add carol --shell ""
         assert_equal /bin/sh "$(getent passwd carol | cut -d: -f7)"
         assert_false grep -q "^bob:\\$" /etc/shadow
+        # A lone unknown option at the end is skipped
+        primer_auth_user_add dave --bogus
+        assert_equal dave "$(id -un dave)"
         # Invalid shell
         assert_exit 1 primer_auth_user_add eve --shell /bin/nope
         assert_equal "" "$(getent passwd eve || true)"'
@@ -206,6 +209,8 @@ _AUTH_MOD='
     assert_equal wonder "$(id -gn alice)"
     assert_equal /bin/sh "$(getent passwd alice | cut -d: -f7)"
     primer_auth_user_mod alice --group "" --gecos "" --shell ""
+    # A lone unknown option at the end is skipped
+    primer_auth_user_mod alice --bogus
     assert_equal wonder "$(id -gn alice)"
     assert_equal Alice "$(getent passwd alice | cut -d: -f5)"
     # Backslashes are kept as-is
