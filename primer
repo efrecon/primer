@@ -198,7 +198,7 @@ for module in $_modules; do
 done
 ### AMLG_END
 
-### AMLG_START ./libexec/steps/*.sh
+### AMLG_START ./libexec/steps/*.sh ./libexec/steps/*/*.sh
 ### AMLG_END
 
 # Library mode: when sourced with PRIMER_LIBRARY=1, stop here. All modules (and

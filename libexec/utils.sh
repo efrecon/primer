@@ -38,10 +38,21 @@ primer_utils_load() {
         _impl=$(primer_utils_locate "$1" || true)
         if [ -n "$_impl" ]; then
             yush_info "Loading $1 implementation from $_impl"
+            # Saved first, as sourced files can change any global.
+            _load_impl=$_impl
             # shellcheck disable=SC1090
-            . "$_impl"
+            . "$_load_impl"
+            # Parts of the step, i.e. its helpers, live in a directory named
+            # after it, e.g. swap/*.sh next to swap.sh.
+            for _load_part in "${_load_impl%.*}"/*.sh; do
+                if [ -f "$_load_part" ]; then
+                    yush_trace "Loading part of $1 from $_load_part"
+                    # shellcheck disable=SC1090
+                    . "$_load_part"
+                fi
+            done
             _varname=PRIMER_STEP__$(printf %s "$1" | tr '[:lower:]' '[:upper:]' | tr -C '[:alnum:]' '_')_PATH
-            export "${_varname}=${_impl}"
+            export "${_varname}=${_load_impl}"
         fi
     fi
 }
