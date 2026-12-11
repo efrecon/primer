@@ -149,7 +149,7 @@ _primer_step_swap_cmdline() {
 
 # Write the value $2 to the zswap parameter $1 of the running kernel.
 _primer_step_swap_zswap_param() {
-    _zp_path=/sys/module/zswap/parameters/$1
+    _zp_path=$_PRIMER_STEP_SWAP_ZSWAPDIR/$1
     [ -e "$_zp_path" ] || return 0
     if ! printf %s\\n "$2" | $PRIMER_OS_SUDO tee "$_zp_path" > /dev/null 2>&1; then
         yush_warn "Cannot set zswap $1 to $2"
@@ -181,13 +181,18 @@ _primer_step_swap_compressor() {
 # Enable ($1 is 1) or disable ($1 is 0) zswap, at once and at boot.
 _primer_step_swap_zswap() {
     if [ "$1" = "1" ]; then
-        _primer_step_swap_cmdline "zswap.enabled=1 zswap.compressor=$PRIMER_STEP_SWAP_ALGORITHM zswap.max_pool_percent=$_swap_pool zswap.shrinker_enabled=1 zswap.zpool=zsmalloc"
+        _sz_args="zswap.enabled=1 zswap.compressor=$PRIMER_STEP_SWAP_ALGORITHM zswap.max_pool_percent=$_swap_pool zswap.shrinker_enabled=1"
+        # Recent kernels only have zsmalloc, and no zpool parameter.
+        if ! _primer_step_swap_live || ! [ -d "$_PRIMER_STEP_SWAP_ZSWAPDIR" ] || [ -e "$_PRIMER_STEP_SWAP_ZSWAPDIR/zpool" ]; then
+            _sz_args="$_sz_args zswap.zpool=zsmalloc"
+        fi
+        _primer_step_swap_cmdline "$_sz_args"
     else
         _primer_step_swap_cmdline "zswap.enabled=0"
     fi
     _primer_step_swap_compressor "$1"
     _primer_step_swap_live || return 0
-    if ! [ -d /sys/module/zswap/parameters ]; then
+    if ! [ -d "$_PRIMER_STEP_SWAP_ZSWAPDIR" ]; then
         yush_warn "The running kernel has no zswap"
         return 0
     fi
