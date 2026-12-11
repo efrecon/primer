@@ -162,7 +162,7 @@ _primer_step_swap_profile() {
 }
 
 # The swap file must be an absolute path of safe characters only, as it ends
-# up in /etc/fstab, /etc/crypttab and /etc/conf.d/dmcrypt, which OpenRC sources.
+# up in /etc/fstab, /etc/crypttab and scripts.
 _primer_step_swap_file_check() {
     case "$PRIMER_STEP_SWAP_FILE" in
         /*[!/]*) ;;

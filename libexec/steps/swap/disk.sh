@@ -22,32 +22,28 @@ _primer_step_swap_has() {
         awk -v f="$2" -v v="$3" -v t="${4:-}" '$f == v && (t == "" || $3 == t) { found=1 } END { exit !found }'
 }
 
-# Succeed when the dmcrypt configuration of OpenRC has the block of the step,
-# for the file $1.
-_primer_step_swap_dmcrypt_has() {
-    [ -f /etc/conf.d/dmcrypt ] &&
-        sed -n "/^$_PRIMER_STEP_SWAP_MARKER\$/,/^# End of primer swap step\$/p" /etc/conf.d/dmcrypt |
-            grep -qxF "source='$1'"
+# Print the swap file of the script that sets up encrypted swap under OpenRC.
+# Nothing when there is no such script.
+_primer_step_swap_cryptinit_file() {
+    if [ -f "$_PRIMER_STEP_SWAP_CRYPTINIT" ]; then
+        sed -n "s/^src='\\(.*\\)'\$/\\1/p" "$_PRIMER_STEP_SWAP_CRYPTINIT"
+    fi
 }
 
-# Remove the block of the step from the dmcrypt configuration of OpenRC, and
-# append the content of stdin, when $1 is 1, between markers.
-_primer_step_swap_dmcrypt() {
-    [ -f /etc/conf.d/dmcrypt ] || [ "$1" = "1" ] || return 0
-    _sd_tmp=$(mktemp)
-    if [ -f /etc/conf.d/dmcrypt ]; then
-        # Lines after a block that never ends are kept, all but its marker.
-        awk -v b="$_PRIMER_STEP_SWAP_MARKER" -v e="# End of primer swap step" '
-            !in_block && $0 == b { in_block = 1; kept = ""; next }
-            in_block && $0 == e { in_block = 0; next }
-            in_block { kept = kept $0 "\n"; next }
-            { print }
-            END { if (in_block) printf "%s", kept }' /etc/conf.d/dmcrypt > "$_sd_tmp"
-    fi
-    if [ "$1" = "1" ]; then
-        { printf %s\\n "$_PRIMER_STEP_SWAP_MARKER"; cat; printf %s\\n "# End of primer swap step"; } >> "$_sd_tmp"
-    fi
-    _primer_step_swap_update /etc/conf.d/dmcrypt "$_sd_tmp" || true
+# Print a script that sets up the swap file $1 as encrypted swap, with a new
+# random key at every boot. OpenRC runs it from the local service, once the
+# root file system is writable: its dmcrypt service runs too early for files.
+_primer_step_swap_cryptinit_script() {
+    cat <<EOF
+# Encrypted swap on $1, with a new random key at every boot.
+src='$1'
+dev=/dev/mapper/$_PRIMER_STEP_SWAP_MAPPER
+if ! [ -e "\$dev" ]; then
+    cryptsetup open --type plain --cipher aes-xts-plain64 --key-size 512 --key-file /dev/urandom "\$src" $_PRIMER_STEP_SWAP_MAPPER
+    mkswap "\$dev" > /dev/null
+fi
+if ! grep -q "^\$(readlink -f "\$dev") " /proc/swaps; then swapon "\$dev"; fi
+EOF
 }
 
 # Succeed when the swap file is set up as requested, with the size $1 (KiB).
@@ -56,12 +52,12 @@ _primer_step_swap_file_ok() {
     [ -f "$_fo_file" ] || return 1
     [ "$(stat -c %s "$_fo_file")" = "$(( $1 * 1024 ))" ] || return 1
     if yush_is_true "$PRIMER_STEP_SWAP_ENCRYPT"; then
-        _primer_step_swap_has /etc/fstab 1 "/dev/mapper/$_PRIMER_STEP_SWAP_MAPPER" swap || return 1
         _primer_step_swap_has /etc/fstab 1 "$_fo_file" swap && return 1
         if [ "$(_primer_step_swap_init)" = "openrc" ]; then
-            _primer_step_swap_dmcrypt_has "$_fo_file"
+            [ "$(_primer_step_swap_cryptinit_file)" = "$_fo_file" ]
         else
-            _primer_step_swap_has /etc/crypttab 2 "$_fo_file"
+            _primer_step_swap_has /etc/fstab 1 "/dev/mapper/$_PRIMER_STEP_SWAP_MAPPER" swap &&
+                _primer_step_swap_has /etc/crypttab 2 "$_fo_file"
         fi
     else
         _primer_step_swap_signed "$_fo_file" &&
@@ -71,15 +67,15 @@ _primer_step_swap_file_ok() {
 }
 
 # Print the swap file that the step set up last, from its entries in
-# /etc/crypttab, the dmcrypt configuration or /etc/fstab. Nothing when none.
+# /etc/crypttab, its OpenRC script or /etc/fstab. Nothing when none.
 _primer_step_swap_previous() {
     _pv_file=
     if [ -f /etc/crypttab ]; then
         _pv_file=$($PRIMER_OS_SUDO cat /etc/crypttab |
             awk -v n="$_PRIMER_STEP_SWAP_MAPPER" '$1 == n { print $2; exit }')
     fi
-    if [ -z "$_pv_file" ] && [ -f /etc/conf.d/dmcrypt ]; then
-        _pv_file=$(sed -n "/^$_PRIMER_STEP_SWAP_MARKER\$/,/^# End of primer swap step\$/s/^source='\(.*\)'\$/\1/p" /etc/conf.d/dmcrypt)
+    if [ -z "$_pv_file" ]; then
+        _pv_file=$(_primer_step_swap_cryptinit_file)
     fi
     if [ -z "$_pv_file" ] && [ -f /etc/fstab ]; then
         _pv_file=$($PRIMER_OS_SUDO cat /etc/fstab |
@@ -107,17 +103,16 @@ _primer_step_swap_file_remove() {
     _primer_step_swap_file_drop "$PRIMER_STEP_SWAP_FILE"
 }
 
-# Turn off and remove the swap file $1 and its entries in /etc/fstab,
-# /etc/crypttab and the dmcrypt configuration. The file is only removed when it
-# is a swap area or one of these entries points to it, and kept with a warning
-# otherwise.
+# Turn off and remove the swap file $1, its entries in /etc/fstab and
+# /etc/crypttab, and its OpenRC script. The file is only removed when it is a
+# swap area or one of these points to it, and kept with a warning otherwise.
 _primer_step_swap_file_drop() {
     _fr_file=$1
     _fr_map=/dev/mapper/$_PRIMER_STEP_SWAP_MAPPER
     _fr_ours=0
     if _primer_step_swap_has /etc/fstab 1 "$_fr_file" swap ||
             _primer_step_swap_has /etc/crypttab 2 "$_fr_file" ||
-            _primer_step_swap_dmcrypt_has "$_fr_file"; then
+            [ "$(_primer_step_swap_cryptinit_file)" = "$_fr_file" ]; then
         _fr_ours=1
     fi
 
@@ -142,7 +137,7 @@ _primer_step_swap_file_drop() {
     if _primer_step_swap_table /etc/crypttab "$_PRIMER_STEP_SWAP_MAPPER" ""; then
         yush_info "Removed $_PRIMER_STEP_SWAP_MAPPER from /etc/crypttab"
     fi
-    _primer_step_swap_dmcrypt 0
+    _primer_step_swap_remove "$_PRIMER_STEP_SWAP_CRYPTINIT"
 
     if [ -f "$_fr_file" ]; then
         if [ "$_fr_ours" = "1" ] || _primer_step_swap_signed "$_fr_file"; then
@@ -232,37 +227,39 @@ _primer_step_swap_file_install() {
         if [ "$_fi_encrypt" = "1" ]; then
             # The swap area is made on the encrypted device at every boot.
             if [ "$_fi_init" = "openrc" ]; then
-                primer_os_dependency cryptsetup cryptsetup cryptsetup-openrc
-                printf "swap=%s\nsource='%s'\n" "$_PRIMER_STEP_SWAP_MAPPER" "$_fi_file" | _primer_step_swap_dmcrypt 1
+                primer_os_dependency cryptsetup
+                _primer_step_swap_cryptinit_script "$_fi_file" |
+                    _primer_step_swap_write "$_PRIMER_STEP_SWAP_CRYPTINIT" 755
+                primer_os_service enable local
             else
                 _primer_step_swap_table /etc/crypttab "$_PRIMER_STEP_SWAP_MAPPER" "" \
                     "$_PRIMER_STEP_SWAP_MAPPER $_fi_file /dev/urandom swap,cipher=aes-xts-plain64,size=512" || true
+                _primer_step_swap_table /etc/fstab "$_fi_file $_fi_map" swap "$_fi_map none swap defaults 0 0" || true
             fi
-            _primer_step_swap_table /etc/fstab "$_fi_file $_fi_map" swap "$_fi_map none swap defaults 0 0" || true
         else
             $PRIMER_OS_SUDO mkswap "$_fi_file" > /dev/null
             _primer_step_swap_table /etc/fstab "$_fi_file $_fi_map" swap "$_fi_file none swap defaults 0 0" || true
         fi
     fi
 
-    # Swap is turned on at boot by the swap service of OpenRC, after dmcrypt.
-    if [ "$_fi_init" = "openrc" ] && _primer_step_swap_live; then
+    # The swap service of OpenRC turns on the swap areas of /etc/fstab at boot.
+    if [ "$_fi_init" = "openrc" ] && [ "$_fi_encrypt" = "0" ] && _primer_step_swap_live; then
         $PRIMER_OS_SUDO rc-update add swap boot > /dev/null 2>&1 || true
-        if [ "$_fi_encrypt" = "1" ]; then
-            $PRIMER_OS_SUDO rc-update add dmcrypt boot > /dev/null 2>&1 || true
-        fi
     fi
 
     # Turn on at once.
     _primer_step_swap_live || return 0
+    if [ "$_fi_encrypt" = "1" ] && [ "$_fi_init" = "openrc" ]; then
+        if ! _primer_step_swap_active "$_fi_map"; then
+            yush_info "Turning on swap on $_fi_map"
+            $PRIMER_OS_SUDO sh "$_PRIMER_STEP_SWAP_CRYPTINIT"
+        fi
+        return 0
+    fi
     if [ "$_fi_encrypt" = "1" ]; then
         if ! [ -e "$_fi_map" ]; then
-            if [ "$_fi_init" = "openrc" ]; then
-                $PRIMER_OS_SUDO rc-service dmcrypt restart
-            else
-                $PRIMER_OS_SUDO systemctl daemon-reload
-                $PRIMER_OS_SUDO systemctl start "systemd-cryptsetup@$_PRIMER_STEP_SWAP_MAPPER.service"
-            fi
+            $PRIMER_OS_SUDO systemctl daemon-reload
+            $PRIMER_OS_SUDO systemctl start "systemd-cryptsetup@$_PRIMER_STEP_SWAP_MAPPER.service"
         fi
         _fi_dev=$_fi_map
     else

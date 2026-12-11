@@ -47,6 +47,7 @@ _PRIMER_STEP_SWAP_ZRAMMASK=/etc/systemd/zram-generator.conf
 _PRIMER_STEP_SWAP_ZRAMINIT=/etc/local.d/primer-swap.start
 _PRIMER_STEP_SWAP_TMPFILES=/etc/tmpfiles.d/90-primer-swap.conf
 _PRIMER_STEP_SWAP_ZSWAPINIT=/etc/local.d/primer-zswap.start
+_PRIMER_STEP_SWAP_CRYPTINIT=/etc/local.d/primer-cryptswap.start
 
 # Active swap areas and zswap parameters, variables for the tests.
 _PRIMER_STEP_SWAP_SWAPS=/proc/swaps
