@@ -140,7 +140,8 @@ The value of this option should be a boolean (`yes`/`no`, `true`/`false`,
 `on`/`off`, an integer). When it is true, the swap file is encrypted with a
 random key at every boot, so secrets swapped out do not survive on disk. This
 breaks hibernation. Under systemd, the file is added to `/etc/crypttab` as
-`primerswap`. Under OpenRC, it is added to `/etc/conf.d/dmcrypt`, and
+`primerswap`, and `systemd-cryptsetup` is installed on Debian and Ubuntu when
+missing. Under OpenRC, it is added to `/etc/conf.d/dmcrypt`, and
 `cryptsetup` is installed. Both mount `/dev/mapper/primerswap` as swap. The
 step fails on other init systems.
 

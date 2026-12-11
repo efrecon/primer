@@ -318,8 +318,8 @@ test_swap_clean() {
         assert_contains "discouraged" "$PRIMER_ERR"'
 }
 
-# Encryption under systemd: crypttab, and fstab on the mapped device. Back to a
-# plain swap file afterwards.
+# Encryption under systemd: crypttab, its generator, and fstab on the mapped
+# device. Back to a plain swap file afterwards.
 test_swap_encrypt_debian() {
     in_container "$IMG_TRIXIE" '
         . test/data/swap/setup.sh
@@ -330,6 +330,7 @@ test_swap_encrypt_debian() {
         assert_true grep -qxF "primerswap /swapfile /dev/urandom swap,cipher=aes-xts-plain64,size=512" /etc/crypttab
         assert_true grep -qxF "/dev/mapper/primerswap none swap defaults 0 0" /etc/fstab
         assert_false grep -q "^/swapfile " /etc/fstab
+        assert_true [ -x /usr/lib/systemd/system-generators/systemd-cryptsetup-generator ]
         assert_false [ "$(swap_signature /swapfile)" = SWAPSPACE2 ]
         primer_run -s swap --swap:encrypt 1 install
         assert_contains "already set up" "$PRIMER_ERR"

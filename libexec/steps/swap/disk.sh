@@ -179,6 +179,21 @@ _primer_step_swap_file_create() {
     $PRIMER_OS_SUDO dd if=/dev/zero of="$_fc_file" bs=1048576 count="$(($1 / 1024))" 2>/dev/null
 }
 
+# Install the generator of systemd that reads /etc/crypttab, unless present. It
+# has its own package since Debian 13.
+_primer_step_swap_cryptgen() {
+    for _cg_dir in /usr/lib/systemd/system-generators /lib/systemd/system-generators; do
+        [ -x "$_cg_dir/systemd-cryptsetup-generator" ] && return 0
+    done
+    case "$(primer_os_distribution)" in
+        *bian|*buntu)
+            primer_os_packages add systemd-cryptsetup;;
+        *)
+            yush_error "Cannot find systemd-cryptsetup-generator, needed for encrypted swap"
+            return 1;;
+    esac
+}
+
 # Set up the swap file of the profile, plain or encrypted, at once and at boot.
 _primer_step_swap_file_install() {
     _fi_file=$PRIMER_STEP_SWAP_FILE
@@ -189,6 +204,9 @@ _primer_step_swap_file_install() {
     if [ "$_fi_encrypt" = "1" ] && [ -z "$_fi_init" ]; then
         yush_error "Encrypted swap needs systemd or OpenRC"
         return 1
+    fi
+    if [ "$_fi_encrypt" = "1" ] && [ "$_fi_init" = "systemd" ]; then
+        _primer_step_swap_cryptgen
     fi
 
     _primer_step_swap_file_moved
