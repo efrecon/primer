@@ -15,9 +15,12 @@ _primer_step_swap_live() {
     fi
 }
 
-# Succeed when the device or file $1 is an active swap area.
+# Succeed when the device or file $1 is an active swap area. /proc/swaps names
+# devices of the device mapper after their target, e.g. /dev/dm-0.
 _primer_step_swap_active() {
-    [ -r /proc/swaps ] && awk -v d="$1" '$1 == d { found=1 } END { exit !found }' /proc/swaps
+    [ -r "$_PRIMER_STEP_SWAP_SWAPS" ] || return 1
+    _sa_real=$(readlink -f "$1" 2>/dev/null || printf %s "$1")
+    awk -v d="$1" -v r="$_sa_real" '$1 == d || $1 == r { found=1 } END { exit !found }' "$_PRIMER_STEP_SWAP_SWAPS"
 }
 
 # Turn off the swap area $1 when it is active.
