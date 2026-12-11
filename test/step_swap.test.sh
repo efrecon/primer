@@ -199,6 +199,29 @@ test_swap_cmdline_txt() {
         assert_equal "console=tty1 root=/dev/mmcblk0p2" "$(cat /boot/firmware/cmdline.txt)"'
 }
 
+# Limine, as on Alpine cloud images: the cmdline of every entry.
+test_swap_limine() {
+    in_container "$IMG_ALPINE" '
+        . test/data/swap/setup.sh
+        mkdir -p /boot/limine
+        conf=/boot/limine/limine.conf
+        printf "%s\n" "timeout: 10" "" "/Alpine Linux" "    protocol: linux" \
+            "    cmdline: root=LABEL=/ modules=sd-mod zswap.enabled=0 x=[Aa]*" \
+            "/Other" "    kernel_cmdline: quiet" > "$conf"
+        before=$(cat "$conf")
+        primer_run -s swap install
+        assert_equal 0 "$PRIMER_RC" "install status"
+        assert_true grep -qxF "    cmdline: root=LABEL=/ modules=sd-mod x=[Aa]* $(swap_zswap_args 20)" "$conf"
+        assert_true grep -qxF "    kernel_cmdline: quiet $(swap_zswap_args 20)" "$conf"
+        assert_true grep -qxF "    protocol: linux" "$conf"
+        assert_not_contains "No known boot loader" "$PRIMER_ERR"
+        primer_run -s swap install
+        assert_not_contains "Set kernel arguments" "$PRIMER_ERR" "unchanged on second run"
+        primer_run -s swap clean
+        assert_equal 0 "$PRIMER_RC" "clean status"
+        assert_equal "$(printf "%s\n" "$before" | sed "s/ zswap.enabled=0//")" "$(cat "$conf")"'
+}
+
 # grubby takes precedence over the configuration of GRUB.
 test_swap_grubby() {
     in_container "$IMG_ALPINE" '

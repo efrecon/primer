@@ -103,10 +103,40 @@ _primer_step_swap_grub() {
     fi
 }
 
+# Print the configuration file of Limine, at one of the places where Limine
+# looks for it on the boot partition. Nothing when there is none.
+_primer_step_swap_limine_conf() {
+    for _lc_file in /boot/limine/limine.conf /boot/limine.conf /boot/EFI/BOOT/limine.conf; do
+        if [ -f "$_lc_file" ]; then
+            printf %s\\n "$_lc_file"
+            return 0
+        fi
+    done
+}
+
+# Set the zswap arguments to $2 on all the cmdline lines of the Limine
+# configuration $1, i.e. of all its entries. Succeeds when the file changed.
+_primer_step_swap_limine() {
+    _sl_tmp=$(mktemp)
+    while IFS= read -r _sl_line || [ -n "$_sl_line" ]; do
+        _sl_lead=${_sl_line%%[![:space:]]*}
+        _sl_rest=${_sl_line#"$_sl_lead"}
+        case "$_sl_rest" in
+            cmdline:*|kernel_cmdline:*)
+                _sl_val=${_sl_rest#*:}
+                printf '%s%s: %s\n' "$_sl_lead" "${_sl_rest%%:*}" "$(_primer_step_swap_args "$_sl_val" "$2")";;
+            *)
+                printf %s\\n "$_sl_line";;
+        esac
+    done < "$1" > "$_sl_tmp"
+    _primer_step_swap_update "$1" "$_sl_tmp"
+}
+
 # Replace the zswap arguments of the kernel command line with $1, through the
 # first boot loader configuration found. Without any, the arguments only last
 # until the next reboot.
 _primer_step_swap_cmdline() {
+    _sc_limine=$(_primer_step_swap_limine_conf)
     if primer_utils_syscmd_exists grubby; then
         _sc_rm=
         for _sc_p in $_PRIMER_STEP_SWAP_ZSWAP_PARAMS; do
@@ -130,6 +160,10 @@ _primer_step_swap_cmdline() {
             else
                 yush_warn "Cannot find update-extlinux, run it before rebooting"
             fi
+        fi
+    elif [ -n "$_sc_limine" ]; then
+        if _primer_step_swap_limine "$_sc_limine" "$1"; then
+            yush_info "Set kernel arguments in $_sc_limine: ${1:-none}"
         fi
     elif [ -f /boot/firmware/cmdline.txt ] || [ -f /boot/cmdline.txt ]; then
         _sc_file=/boot/cmdline.txt
