@@ -22,20 +22,32 @@ swapon -p 100 /dev/zram0
 EOF
 }
 
-# Install the zram generator of systemd, unless present.
+# Print the package of zram-generator that the step installed, as recorded in
+# its drop-in. Nothing when zram-generator was there before the step.
+_primer_step_swap_zramgen_pkg() {
+    if [ -f "$_PRIMER_STEP_SWAP_ZRAMGEN" ]; then
+        sed -n 's/^# Package: //p' "$_PRIMER_STEP_SWAP_ZRAMGEN"
+    fi
+}
+
+# Install the zram generator of systemd, unless present. Set _swap_zramgen to
+# the package that the step installed, now or on an earlier run, so it goes
+# with the zram swap: its default configuration would set up zram again.
 _primer_step_swap_zramgen() {
+    _swap_zramgen=$(_primer_step_swap_zramgen_pkg)
     for _zg_dir in /usr/lib/systemd/system-generators /lib/systemd/system-generators; do
         [ -x "$_zg_dir/zram-generator" ] && return 0
     done
     case "$(primer_os_distribution)" in
         *bian|*buntu)
-            primer_os_packages add systemd-zram-generator;;
+            _swap_zramgen=systemd-zram-generator;;
         fedora*)
-            primer_os_packages add zram-generator;;
+            _swap_zramgen=zram-generator;;
         *)
             yush_error "Do not know how to install zram-generator on $(primer_os_distribution)"
             return 1;;
     esac
+    primer_os_packages add "$_swap_zramgen"
 }
 
 # Set up zram swap, with zram-generator under systemd, with a local script
@@ -51,12 +63,17 @@ _primer_step_swap_zram_install() {
                 _zi_size="ram * $_swap_zram"
             fi
             _primer_step_swap_remove "$_PRIMER_STEP_SWAP_ZRAMMASK" quiet
-            _primer_step_swap_write "$_PRIMER_STEP_SWAP_ZRAMGEN" <<EOF
+            {
+                if [ -n "$_swap_zramgen" ]; then
+                    printf '# Package: %s\n' "$_swap_zramgen"
+                fi
+                cat <<EOF
 [zram0]
 zram-size = $_zi_size
 compression-algorithm = $PRIMER_STEP_SWAP_ALGORITHM
 swap-priority = 100
 EOF
+            } | _primer_step_swap_write "$_PRIMER_STEP_SWAP_ZRAMGEN"
             if _primer_step_swap_live; then
                 yush_info "Setting up zram swap of ${_zi_mib}M"
                 $PRIMER_OS_SUDO systemctl daemon-reload
@@ -92,8 +109,8 @@ _primer_step_swap_zram_remove() {
     fi
 
     # Turn off the zram devices.
-    if _primer_step_swap_live && [ -r /proc/swaps ]; then
-        awk '$1 ~ /^\/dev\/zram/ { print $1 }' /proc/swaps | while IFS= read -r _zr_dev; do
+    if _primer_step_swap_live && [ -r "$_PRIMER_STEP_SWAP_SWAPS" ]; then
+        awk '$1 ~ /^\/dev\/zram/ { print $1 }' "$_PRIMER_STEP_SWAP_SWAPS" | while IFS= read -r _zr_dev; do
             if [ "$1" = "all" ] || { [ "$_zr_ours" = "1" ] && [ "$_zr_dev" = /dev/zram0 ]; }; then
                 yush_info "Turning off zram swap on $_zr_dev"
                 if [ "$(_primer_step_swap_init)" = "systemd" ]; then
@@ -104,8 +121,13 @@ _primer_step_swap_zram_remove() {
         done
     fi
 
+    _zr_pkg=$(_primer_step_swap_zramgen_pkg)
     _primer_step_swap_remove "$_PRIMER_STEP_SWAP_ZRAMGEN"
     _primer_step_swap_remove "$_PRIMER_STEP_SWAP_ZRAMINIT"
+    if [ -n "$_zr_pkg" ]; then
+        yush_notice "Removing $_zr_pkg, installed for the zram swap"
+        primer_os_packages del "$_zr_pkg"
+    fi
 
     # An empty configuration in /etc masks the one of the distribution.
     if [ "$1" = "all" ] && ! [ -f "$_PRIMER_STEP_SWAP_ZRAMMASK" ]; then

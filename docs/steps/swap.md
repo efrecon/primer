@@ -76,8 +76,10 @@ module. Under systemd, it writes
 `/etc/local.d/primer-zswap.start` and enables the `local` service.
 
 The `zram` profile sets up `zram0`. Under systemd, it installs
-`zram-generator` and writes a drop-in to
-`/etc/systemd/zram-generator.conf.d/primer-swap.conf`. Under OpenRC, it writes
+`zram-generator` when missing and writes a drop-in to
+`/etc/systemd/zram-generator.conf.d/primer-swap.conf`. A `zram-generator` that
+the step installed is removed with its zram swap, as its default configuration
+would set up zram again. Under OpenRC, it writes
 the script `/etc/local.d/primer-swap.start` and enables the `local` service.
 Elsewhere, zram swap only lasts until reboot. It also sets `vm.page-cluster` to
 `0` in `/etc/sysctl.d/90-primer-swap.conf`: reading 8 pages at a time is a disk
@@ -96,8 +98,9 @@ Running `install` again, with another profile or another
 previous one behind. `clean` turns off and removes
 the swap file when it is a swap area or one of its entries points to it, its
 entries in `/etc/fstab`, `/etc/crypttab` and `/etc/conf.d/dmcrypt`, the files
-the step wrote (they start with a marker comment) and all the `zswap.*` kernel
-arguments. Userspace OOM killers are left in place.
+the step wrote (they start with a marker comment), the `zram-generator` it
+installed and all the `zswap.*` kernel arguments. Userspace OOM killers are left
+in place.
 
 ## Options
 

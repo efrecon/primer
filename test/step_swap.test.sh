@@ -447,7 +447,8 @@ test_swap_zram_debian() {
         primer_run -s swap clean
         assert_equal 0 "$PRIMER_RC" "clean status"
         assert_false [ -e /etc/systemd/zram-generator.conf.d/primer-swap.conf ]
-        assert_false [ -e /etc/sysctl.d/90-primer-swap.conf ]'
+        assert_false [ -e /etc/sysctl.d/90-primer-swap.conf ]
+        assert_true [ -x /usr/lib/systemd/system-generators/zram-generator ]'
 }
 
 # The zswap compressor is set again at boot, as it may be a module: through
@@ -482,6 +483,31 @@ test_swap_compressor_alpine() {
         primer_run -s swap clean
         assert_equal 0 "$PRIMER_RC" "clean status"
         assert_false [ -e "$script" ]'
+}
+
+# A zram-generator that the step installed goes with its zram swap, while one
+# that was there before stays (see test_swap_zram_debian).
+test_swap_zramgen_debian() {
+    in_container "$IMG_TRIXIE" '
+        . test/data/swap/setup.sh
+        swap_stub systemctl earlyoom
+        conf=/etc/systemd/zram-generator.conf.d/primer-swap.conf
+        primer_run -s swap --swap:profile zram --swap:oomd earlyoom install
+        assert_equal 0 "$PRIMER_RC" "zram status"
+        assert_true [ -x /usr/lib/systemd/system-generators/zram-generator ]
+        assert_true grep -qxF "# Package: systemd-zram-generator" "$conf"
+        primer_run -s swap --swap:profile zram --swap:oomd earlyoom --swap:size 64M install
+        assert_true grep -qxF "# Package: systemd-zram-generator" "$conf" "kept on later runs"
+
+        primer_run -s swap install
+        assert_equal 0 "$PRIMER_RC" "lean status"
+        assert_false [ -e /usr/lib/systemd/system-generators/zram-generator ]
+        assert_false [ -e /etc/systemd/zram-generator.conf ]
+
+        primer_run -s swap --swap:profile zram --swap:oomd earlyoom install
+        primer_run -s swap clean
+        assert_equal 0 "$PRIMER_RC" "clean status"
+        assert_false [ -e /usr/lib/systemd/system-generators/zram-generator ]'
 }
 
 # systemd-oomd also kills on swap use, through a drop-in removed when another
