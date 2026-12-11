@@ -151,7 +151,8 @@ _primer_step_swap_profile() {
         fi
     fi
     if [ "$PRIMER_STEP_SWAP_PROFILE" = "desktop" ]; then
-        if [ "$_swap_disk" -lt "$_swap_mem" ]; then
+        # Sizes are rounded down to MiB, the memory is not.
+        if [ "$_swap_disk" -lt $((_swap_mem / 1024 * 1024)) ]; then
             yush_warn "Disk swap of $((_swap_disk / 1024))M is smaller than the memory, hibernation will fail"
         fi
         if yush_is_true "$PRIMER_STEP_SWAP_ENCRYPT"; then
