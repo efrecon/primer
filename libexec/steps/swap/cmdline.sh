@@ -156,6 +156,28 @@ _primer_step_swap_zswap_param() {
     fi
 }
 
+# Set the zswap compressor again once the system is up ($1 is 1), or stop
+# doing so ($1 is 0). zswap starts before modules can load: with a compressor
+# built as a module, e.g. zstd on Debian, it falls back to the default one.
+# Writing the parameter loads the module.
+_primer_step_swap_compressor() {
+    _cp_param=/sys/module/zswap/parameters/compressor
+    if [ "$1" = "1" ]; then
+        case "$(_primer_step_swap_init)" in
+            systemd)
+                printf 'w- %s - - - - %s\n' "$_cp_param" "$PRIMER_STEP_SWAP_ALGORITHM" |
+                    _primer_step_swap_write "$_PRIMER_STEP_SWAP_TMPFILES";;
+            openrc)
+                printf 'if [ -w %s ]; then echo %s > %s; fi\n' "$_cp_param" "$PRIMER_STEP_SWAP_ALGORITHM" "$_cp_param" |
+                    _primer_step_swap_write "$_PRIMER_STEP_SWAP_ZSWAPINIT" 755
+                primer_os_service enable local;;
+        esac
+    else
+        _primer_step_swap_remove "$_PRIMER_STEP_SWAP_TMPFILES"
+        _primer_step_swap_remove "$_PRIMER_STEP_SWAP_ZSWAPINIT"
+    fi
+}
+
 # Enable ($1 is 1) or disable ($1 is 0) zswap, at once and at boot.
 _primer_step_swap_zswap() {
     if [ "$1" = "1" ]; then
@@ -163,6 +185,7 @@ _primer_step_swap_zswap() {
     else
         _primer_step_swap_cmdline "zswap.enabled=0"
     fi
+    _primer_step_swap_compressor "$1"
     _primer_step_swap_live || return 0
     if ! [ -d /sys/module/zswap/parameters ]; then
         yush_warn "The running kernel has no zswap"

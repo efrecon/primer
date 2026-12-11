@@ -67,6 +67,13 @@ first boot loader it finds:
 
 Without any of them, zswap settings only last until reboot, with a warning.
 
+zswap starts before the kernel can load modules: when the compressor is a
+module, as `zstd` on Debian, it falls back to the default one, usually `lzo`.
+The step sets the compressor again once the system is up, which loads the
+module. Under systemd, it writes
+`/etc/tmpfiles.d/90-primer-swap.conf`. Under OpenRC, it writes the script
+`/etc/local.d/primer-zswap.start` and enables the `local` service.
+
 The `zram` profile sets up `zram0`. Under systemd, it installs
 `zram-generator` and writes a drop-in to
 `/etc/systemd/zram-generator.conf.d/primer-swap.conf`. Under OpenRC, it writes

@@ -45,6 +45,8 @@ _PRIMER_STEP_SWAP_SYSCTL=/etc/sysctl.d/90-primer-swap.conf
 _PRIMER_STEP_SWAP_ZRAMGEN=/etc/systemd/zram-generator.conf.d/primer-swap.conf
 _PRIMER_STEP_SWAP_ZRAMMASK=/etc/systemd/zram-generator.conf
 _PRIMER_STEP_SWAP_ZRAMINIT=/etc/local.d/primer-swap.start
+_PRIMER_STEP_SWAP_TMPFILES=/etc/tmpfiles.d/90-primer-swap.conf
+_PRIMER_STEP_SWAP_ZSWAPINIT=/etc/local.d/primer-zswap.start
 _PRIMER_STEP_SWAP_GRUBD=/etc/default/grub.d/99-primer-swap.cfg
 _PRIMER_STEP_SWAP_OOMDSLICE=/etc/systemd/system/-.slice.d/90-primer-swap.conf
 
@@ -125,6 +127,7 @@ _primer_step_swap_clean() {
     _primer_step_swap_zram_remove ours
     _primer_step_swap_sysctl_remove
     _primer_step_swap_cmdline ""
+    _primer_step_swap_compressor 0
     _primer_step_swap_remove "$_PRIMER_STEP_SWAP_OOMDSLICE"
     yush_notice "Userspace OOM killers are left in place"
 }

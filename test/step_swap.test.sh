@@ -445,6 +445,40 @@ test_swap_zram_debian() {
         assert_false [ -e /etc/sysctl.d/90-primer-swap.conf ]'
 }
 
+# The zswap compressor is set again at boot, as it may be a module: through
+# systemd-tmpfiles under systemd, a local script under OpenRC.
+test_swap_compressor_debian() {
+    in_container "$IMG_TRIXIE" '
+        . test/data/swap/setup.sh
+        swap_stub systemctl earlyoom
+        conf=/etc/tmpfiles.d/90-primer-swap.conf
+        primer_run -s swap --swap:algorithm lz4 install
+        assert_equal 0 "$PRIMER_RC" "install status"
+        assert_true grep -qxF "w- /sys/module/zswap/parameters/compressor - - - - lz4" "$conf"
+        primer_run -s swap --swap:profile zram --swap:oomd earlyoom install
+        assert_equal 0 "$PRIMER_RC" "zram status"
+        assert_false [ -e "$conf" ]
+        primer_run -s swap install
+        primer_run -s swap clean
+        assert_equal 0 "$PRIMER_RC" "clean status"
+        assert_false [ -e "$conf" ]'
+}
+
+test_swap_compressor_alpine() {
+    in_container "$IMG_ALPINE" '
+        . test/data/swap/setup.sh
+        swap_stub rc-update
+        script=/etc/local.d/primer-zswap.start
+        primer_run -s swap install
+        assert_equal 0 "$PRIMER_RC" "install status"
+        assert_equal 755 "$(stat -c %a "$script")"
+        assert_contains "echo zstd > /sys/module/zswap/parameters/compressor" "$(cat "$script")"
+        assert_true sh -n "$script"
+        primer_run -s swap clean
+        assert_equal 0 "$PRIMER_RC" "clean status"
+        assert_false [ -e "$script" ]'
+}
+
 # systemd-oomd also kills on swap use, through a drop-in removed when another
 # OOM killer, or none, is chosen.
 test_swap_oomd_debian() {
