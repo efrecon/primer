@@ -47,6 +47,9 @@ _PRIMER_STEP_SWAP_ZRAMMASK=/etc/systemd/zram-generator.conf
 _PRIMER_STEP_SWAP_ZRAMINIT=/etc/local.d/primer-swap.start
 _PRIMER_STEP_SWAP_TMPFILES=/etc/tmpfiles.d/90-primer-swap.conf
 _PRIMER_STEP_SWAP_ZSWAPINIT=/etc/local.d/primer-zswap.start
+
+# Active swap areas, a variable for the tests.
+_PRIMER_STEP_SWAP_SWAPS=/proc/swaps
 _PRIMER_STEP_SWAP_GRUBD=/etc/default/grub.d/99-primer-swap.cfg
 _PRIMER_STEP_SWAP_OOMDSLICE=/etc/systemd/system/-.slice.d/90-primer-swap.conf
 

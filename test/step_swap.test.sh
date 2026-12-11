@@ -499,6 +499,19 @@ test_swap_oomd_debian() {
         assert_false [ -e "$slice" ]'
 }
 
+# Devices of the device mapper appear after their target in /proc/swaps.
+test_swap_active() {
+    unit "$IMG_ALPINE" '
+        unit_step swap
+        _PRIMER_STEP_SWAP_SWAPS=/tmp/swaps
+        printf "Filename Type Size Used Priority\n/dev/dm-7 partition 1024 0 -2\n" > /tmp/swaps
+        mkdir -p /tmp/mapper
+        ln -s /dev/dm-7 /tmp/mapper/primerswap
+        assert_true _primer_step_swap_active /tmp/mapper/primerswap
+        assert_true _primer_step_swap_active /dev/dm-7
+        assert_false _primer_step_swap_active /swapfile'
+}
+
 # Outside containers, swap is turned on and off at once.
 test_swap_runtime() {
     unit "$IMG_ALPINE" '
