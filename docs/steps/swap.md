@@ -64,7 +64,9 @@ first boot loader it finds:
    them.
 3. `default_kernel_opts` in `/etc/update-extlinux.conf`, then
    `update-extlinux`, as on Alpine.
-4. `/boot/firmware/cmdline.txt` or `/boot/cmdline.txt`, as on Raspberry Pi.
+4. The `cmdline` of all the entries of `limine.conf`, in `/boot/limine`,
+   `/boot` or `/boot/EFI/BOOT`, as on Alpine cloud images.
+5. `/boot/firmware/cmdline.txt` or `/boot/cmdline.txt`, as on Raspberry Pi.
 
 Without any of them, zswap settings only last until reboot, with a warning.
 
