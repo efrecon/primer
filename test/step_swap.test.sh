@@ -580,3 +580,24 @@ test_swap_runtime() {
         assert_contains "swapoff /swapfile" "$(mock_calls)"
         assert_false [ -e /swapfile ]'
 }
+
+# The encrypted device is closed by its unit under systemd, as the cryptsetup
+# command may be missing, and with cryptsetup elsewhere.
+test_swap_runtime_close() {
+    unit "$IMG_ALPINE" '
+        . test/data/swap/setup.sh
+        unit_step swap
+        mock -r 1 primer_os_in_container
+        mock swapoff systemctl cryptsetup _primer_step_swap_active
+        mkdir -p /dev/mapper
+        : > /dev/mapper/primerswap
+        mock -o systemd _primer_step_swap_init
+        _primer_step_swap_file_drop /swapfile
+        assert_contains "swapoff /dev/mapper/primerswap" "$(mock_calls)"
+        assert_contains "systemctl stop systemd-cryptsetup@primerswap.service" "$(mock_calls)"
+        assert_not_contains "cryptsetup close" "$(mock_calls)"
+        mock_reset
+        mock -o openrc _primer_step_swap_init
+        _primer_step_swap_file_drop /swapfile
+        assert_contains "cryptsetup close primerswap" "$(mock_calls)"'
+}

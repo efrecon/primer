@@ -125,7 +125,14 @@ _primer_step_swap_file_drop() {
     _primer_step_swap_off "$_fr_map"
     if [ -e "$_fr_map" ] && _primer_step_swap_live; then
         yush_info "Closing $_fr_map"
-        $PRIMER_OS_SUDO cryptsetup close "$_PRIMER_STEP_SWAP_MAPPER" || yush_warn "Cannot close $_fr_map"
+        # systemd opens the device without the cryptsetup command, which is
+        # often missing: its unit closes the device when stopped.
+        if [ "$(_primer_step_swap_init)" = "systemd" ]; then
+            $PRIMER_OS_SUDO systemctl stop "systemd-cryptsetup@$_PRIMER_STEP_SWAP_MAPPER.service" ||
+                yush_warn "Cannot close $_fr_map"
+        else
+            $PRIMER_OS_SUDO cryptsetup close "$_PRIMER_STEP_SWAP_MAPPER" || yush_warn "Cannot close $_fr_map"
+        fi
     fi
     _primer_step_swap_off "$_fr_file"
 
