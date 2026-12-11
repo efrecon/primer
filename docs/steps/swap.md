@@ -97,7 +97,7 @@ Running `install` again, with another profile or another
 [`--file`](#--file), converges to the requested profile without leaving the
 previous one behind. `clean` turns off and removes
 the swap file when it is a swap area or one of its entries points to it, its
-entries in `/etc/fstab`, `/etc/crypttab` and `/etc/conf.d/dmcrypt`, the files
+entries in `/etc/fstab` and `/etc/crypttab`, the files
 the step wrote (they start with a marker comment), the `zram-generator` it
 installed and all the `zswap.*` kernel arguments. Userspace OOM killers are left
 in place.
@@ -143,11 +143,14 @@ the profile.
 The value of this option should be a boolean (`yes`/`no`, `true`/`false`,
 `on`/`off`, an integer). When it is true, the swap file is encrypted with a
 random key at every boot, so secrets swapped out do not survive on disk. This
-breaks hibernation. Under systemd, the file is added to `/etc/crypttab` as
-`primerswap`, and `systemd-cryptsetup` is installed on Debian and Ubuntu when
-missing. Under OpenRC, it is added to `/etc/conf.d/dmcrypt`, and
-`cryptsetup` is installed. Both mount `/dev/mapper/primerswap` as swap. The
-step fails on other init systems.
+breaks hibernation. Both use `/dev/mapper/primerswap` as swap. Under systemd,
+the file is added to `/etc/crypttab` as `primerswap`, with
+`/dev/mapper/primerswap` in `/etc/fstab`, and `systemd-cryptsetup` is
+installed on Debian and Ubuntu when missing. Under OpenRC, `cryptsetup` is
+installed, and the script `/etc/local.d/primer-cryptswap.start` sets up the
+encrypted swap at the end of the boot: the `dmcrypt` service runs while the
+root file system is still read-only, and cannot make a swap area in a file
+there. The step fails on other init systems.
 
 ### `--oomd`
 

@@ -48,18 +48,6 @@ test_swap_assign() {
         assert_equal "A=\"quiet zswap.enabled=1\" # bare" "$(cat "$f")" "no quotes"'
 }
 
-# A block of the step in the configuration of dmcrypt that never ends only
-# loses its marker.
-test_swap_dmcrypt_unterminated() {
-    unit "$IMG_ALPINE" '
-        unit_step swap
-        mkdir -p /etc/conf.d
-        printf "%s\n" "# Managed by primer, swap step" "swap=primerswap" "target=other" > /etc/conf.d/dmcrypt
-        _primer_step_swap_dmcrypt 0
-        assert_equal "swap=primerswap
-target=other" "$(cat /etc/conf.d/dmcrypt)"'
-}
-
 # A lone unknown option at the end is skipped.
 test_swap_unknown_option() {
     unit "$IMG_ALPINE" '
@@ -347,28 +335,39 @@ test_swap_encrypt_debian() {
         assert_true grep -qxF "/swapfile none swap defaults 0 0" /etc/fstab'
 }
 
-# Encryption under OpenRC: a block in the configuration of dmcrypt.
+# Encryption under OpenRC: a local script, run once the root file system is
+# writable, and no entry in /etc/fstab, as the swap service runs earlier.
 test_swap_encrypt_alpine() {
     in_container "$IMG_ALPINE" '
         . test/data/swap/setup.sh
         swap_stub rc-update
+        script=/etc/local.d/primer-cryptswap.start
         primer_run -s swap --swap:encrypt 1 install
         assert_equal 0 "$PRIMER_RC" "install status"
         assert_true command -v cryptsetup
-        conf=$(cat /etc/conf.d/dmcrypt)
-        assert_contains "# Managed by primer, swap step
-swap=primerswap
-source='"'"'/swapfile'"'"'
-# End of primer swap step" "$conf"
-        assert_true grep -qxF "/dev/mapper/primerswap none swap defaults 0 0" /etc/fstab
+        assert_equal 755 "$(stat -c %a "$script")"
+        assert_true grep -qxF "src='"'"'/swapfile'"'"'" "$script"
+        assert_contains "cryptsetup open --type plain --cipher aes-xts-plain64 --key-size 512 --key-file /dev/urandom" "$(cat "$script")"
+        assert_true sh -n "$script"
+        assert_false grep -q swap /etc/fstab
+        primer_run -s swap --swap:encrypt 1 install
+        assert_contains "already set up" "$PRIMER_ERR"
+
+        primer_run -s swap install
+        assert_equal 0 "$PRIMER_RC" "plain status"
+        assert_false [ -e "$script" ]
+        assert_true grep -qxF "/swapfile none swap defaults 0 0" /etc/fstab
+        primer_run -s swap --swap:encrypt 1 --swap:file /swap2 install
+        assert_equal 0 "$PRIMER_RC" "moved status"
+        assert_false [ -e /swapfile ]
+        assert_false grep -q swap /etc/fstab
         primer_run -s swap clean
         assert_equal 0 "$PRIMER_RC" "clean status"
-        assert_false grep -q primerswap /etc/conf.d/dmcrypt
-        assert_true [ -s /etc/conf.d/dmcrypt ]
-        assert_false [ -e /swapfile ]'
+        assert_false [ -e "$script" ]
+        assert_false [ -e /swap2 ]'
 }
 
-# The dmcrypt block of the step only claims the file it points to.
+# The script of the step only claims the file it points to.
 test_swap_encrypt_alpine_foreign() {
     in_container "$IMG_ALPINE" '
         . test/data/swap/setup.sh
