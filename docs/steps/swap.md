@@ -51,7 +51,8 @@ zswap settings are applied at once, through
 `/sys/module/zswap/parameters`, and at boot, on the kernel command line:
 `zswap.enabled=1`, `zswap.compressor`, `zswap.max_pool_percent`,
 `zswap.shrinker_enabled=1`, so cold pages move to disk before the pool fills
-up, and `zswap.zpool=zsmalloc`. The `zram` profile sets `zswap.enabled=0`
+up, and `zswap.zpool=zsmalloc`, unless the running kernel has no such
+parameter, as on recent kernels. The `zram` profile sets `zswap.enabled=0`
 instead. The step replaces all `zswap.*` arguments in the configuration of the
 first boot loader it finds:
 

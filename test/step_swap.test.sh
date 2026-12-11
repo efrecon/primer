@@ -516,6 +516,27 @@ test_swap_active() {
         assert_false _primer_step_swap_active /swapfile'
 }
 
+# zswap.zpool is left out on kernels without it, as zsmalloc is their only pool.
+test_swap_zpool() {
+    unit "$IMG_ALPINE" '
+        . test/data/swap/setup.sh
+        unit_step swap
+        mock -r 1 primer_os_in_container
+        mock _primer_step_swap_cmdline _primer_step_swap_compressor
+        _primer_step_swap_profile
+        _PRIMER_STEP_SWAP_ZSWAPDIR=/tmp/zswap
+        mkdir -p /tmp/zswap
+        for p in enabled compressor max_pool_percent shrinker_enabled zpool; do : > "/tmp/zswap/$p"; done
+        _primer_step_swap_zswap 1
+        assert_contains "zswap.zpool=zsmalloc" "$(mock_calls)" "with zpool"
+        assert_equal zsmalloc "$(cat /tmp/zswap/zpool)"
+        mock_reset
+        rm /tmp/zswap/zpool
+        _primer_step_swap_zswap 1
+        assert_contains "zswap.shrinker_enabled=1" "$(mock_calls)"
+        assert_not_contains "zswap.zpool" "$(mock_calls)" "without zpool"'
+}
+
 # Outside containers, swap is turned on and off at once.
 test_swap_runtime() {
     unit "$IMG_ALPINE" '
