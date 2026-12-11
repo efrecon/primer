@@ -123,22 +123,22 @@ _swap_lean() {
         '"$2"'
         primer_run -s swap install
         assert_equal 0 "$PRIMER_RC" "install status"
-        assert_equal 134217728 "$(stat -c %s /swapfile)" "half of the memory"
-        assert_equal 600 "$(stat -c %a /swapfile)" "only for root"
-        assert_equal SWAPSPACE2 "$(swap_signature /swapfile)"
-        assert_true grep -qxF "/swapfile none swap defaults 0 0" /etc/fstab
+        assert_equal 134217728 "$(stat -c %s /primer.swap)" "half of the memory"
+        assert_equal 600 "$(stat -c %a /primer.swap)" "only for root"
+        assert_equal SWAPSPACE2 "$(swap_signature /primer.swap)"
+        assert_true grep -qxF "/primer.swap none swap defaults 0 0" /etc/fstab
         assert_contains "'"$4"' $(swap_zswap_args 20)\"" "$(cat '"$3"')"
         assert_contains "'"$5"'" "$(mock_calls)" "boot loader updated"
 
         # Second run: nothing changes, but the mode of the swap file.
         mock_reset
-        chmod 644 /swapfile
+        chmod 644 /primer.swap
         fstab=$(cat /etc/fstab)
         boot=$(cat '"$3"')
         primer_run -s swap install
         assert_equal 0 "$PRIMER_RC" "second install status"
         assert_contains "already set up" "$PRIMER_ERR"
-        assert_equal 600 "$(stat -c %a /swapfile)" "mode restored"
+        assert_equal 600 "$(stat -c %a /primer.swap)" "mode restored"
         assert_equal "$fstab" "$(cat /etc/fstab)" "fstab after second run"
         assert_equal "$boot" "$(cat '"$3"')" "boot loader after second run"
         assert_equal "" "$(mock_calls)" "boot loader not updated again"'
@@ -244,12 +244,12 @@ test_swap_switch_profile() {
         echo "/dev/sda2 none swap defaults 0 0" > /etc/fstab
         primer_run -s swap --swap:profile desktop install
         assert_equal 0 "$PRIMER_RC" "desktop status"
-        assert_equal 268435456 "$(stat -c %s /swapfile)" "as much as the memory"
+        assert_equal 268435456 "$(stat -c %s /primer.swap)" "as much as the memory"
         primer_run -s swap --swap:profile server install
         assert_equal 0 "$PRIMER_RC" "server status"
-        assert_equal 67108864 "$(stat -c %s /swapfile)" "a quarter of the memory"
-        assert_equal SWAPSPACE2 "$(swap_signature /swapfile)"
-        assert_equal 1 "$(grep -c "^/swapfile " /etc/fstab)" "fstab entries"
+        assert_equal 67108864 "$(stat -c %s /primer.swap)" "a quarter of the memory"
+        assert_equal SWAPSPACE2 "$(swap_signature /primer.swap)"
+        assert_equal 1 "$(grep -c "^/primer.swap " /etc/fstab)" "fstab entries"
         assert_true grep -qxF "/dev/sda2 none swap defaults 0 0" /etc/fstab
         conf=$(cat /etc/update-extlinux.conf)
         assert_contains "zswap.max_pool_percent=10" "$conf"
@@ -266,8 +266,8 @@ test_swap_move_file() {
         assert_equal 0 "$PRIMER_RC" "install status"
         primer_run -s swap --swap:file /swap2 install
         assert_equal 0 "$PRIMER_RC" "moved status"
-        assert_false [ -e /swapfile ]
-        assert_false grep -q "^/swapfile " /etc/fstab
+        assert_false [ -e /primer.swap ]
+        assert_false grep -q "^/primer.swap " /etc/fstab
         assert_true grep -qxF "/swap2 none swap defaults 0 0" /etc/fstab
         assert_true grep -qxF "/dev/sda2 none swap defaults 0 0" /etc/fstab
 
@@ -290,14 +290,14 @@ test_swap_move_file() {
 test_swap_foreign_file() {
     in_container "$IMG_ALPINE" '
         . test/data/swap/setup.sh
-        echo "precious" > /swapfile
+        echo "precious" > /primer.swap
         primer_run -s swap install
         assert_false [ "$PRIMER_RC" = 0 ]
         assert_contains "not a swap file, not touching it" "$PRIMER_ERR"
         primer_run -s swap clean
         assert_equal 0 "$PRIMER_RC" "clean status"
-        assert_contains "Keeping /swapfile" "$PRIMER_ERR"
-        assert_equal precious "$(cat /swapfile)"'
+        assert_contains "Keeping /primer.swap" "$PRIMER_ERR"
+        assert_equal precious "$(cat /primer.swap)"'
 }
 
 # Entries of /etc/fstab that are not swap do not make a file ours.
@@ -325,7 +325,7 @@ test_swap_clean() {
         assert_equal 0 "$PRIMER_RC" "install status"
         primer_run -s swap clean
         assert_equal 0 "$PRIMER_RC" "clean status"
-        assert_false [ -e /swapfile ]
+        assert_false [ -e /primer.swap ]
         assert_equal "/dev/sda2 none swap defaults 0 0" "$(cat /etc/fstab)"
         assert_true grep -qxF "GRUB_CMDLINE_LINUX_DEFAULT=\"quiet\"" /etc/default/grub
         primer_run -s swap --swap:profile none install
@@ -341,21 +341,21 @@ test_swap_encrypt_debian() {
         swap_stub systemctl
         primer_run -s swap --swap:encrypt 1 install
         assert_equal 0 "$PRIMER_RC" "install status"
-        assert_equal 134217728 "$(stat -c %s /swapfile)"
-        assert_true grep -qxF "primerswap /swapfile /dev/urandom swap,cipher=aes-xts-plain64,size=512" /etc/crypttab
+        assert_equal 134217728 "$(stat -c %s /primer.swap)"
+        assert_true grep -qxF "primerswap /primer.swap /dev/urandom swap,cipher=aes-xts-plain64,size=512" /etc/crypttab
         assert_true grep -qxF "/dev/mapper/primerswap none swap defaults 0 0" /etc/fstab
-        assert_false grep -q "^/swapfile " /etc/fstab
+        assert_false grep -q "^/primer.swap " /etc/fstab
         assert_true [ -x /usr/lib/systemd/system-generators/systemd-cryptsetup-generator ]
-        assert_false [ "$(swap_signature /swapfile)" = SWAPSPACE2 ]
+        assert_false [ "$(swap_signature /primer.swap)" = SWAPSPACE2 ]
         primer_run -s swap --swap:encrypt 1 install
         assert_contains "already set up" "$PRIMER_ERR"
 
         primer_run -s swap install
         assert_equal 0 "$PRIMER_RC" "plain status"
-        assert_equal SWAPSPACE2 "$(swap_signature /swapfile)"
+        assert_equal SWAPSPACE2 "$(swap_signature /primer.swap)"
         assert_false grep -q primerswap /etc/crypttab
         assert_false grep -q primerswap /etc/fstab
-        assert_true grep -qxF "/swapfile none swap defaults 0 0" /etc/fstab'
+        assert_true grep -qxF "/primer.swap none swap defaults 0 0" /etc/fstab'
 }
 
 # Encryption under OpenRC: a local script, run once the root file system is
@@ -369,7 +369,7 @@ test_swap_encrypt_alpine() {
         assert_equal 0 "$PRIMER_RC" "install status"
         assert_true command -v cryptsetup
         assert_equal 755 "$(stat -c %a "$script")"
-        assert_true grep -qxF "src='"'"'/swapfile'"'"'" "$script"
+        assert_true grep -qxF "src='"'"'/primer.swap'"'"'" "$script"
         assert_contains "cryptsetup open --type plain --cipher aes-xts-plain64 --key-size 512 --key-file /dev/urandom" "$(cat "$script")"
         assert_true sh -n "$script"
         assert_false grep -q swap /etc/fstab
@@ -379,10 +379,10 @@ test_swap_encrypt_alpine() {
         primer_run -s swap install
         assert_equal 0 "$PRIMER_RC" "plain status"
         assert_false [ -e "$script" ]
-        assert_true grep -qxF "/swapfile none swap defaults 0 0" /etc/fstab
+        assert_true grep -qxF "/primer.swap none swap defaults 0 0" /etc/fstab
         primer_run -s swap --swap:encrypt 1 --swap:file /swap2 install
         assert_equal 0 "$PRIMER_RC" "moved status"
-        assert_false [ -e /swapfile ]
+        assert_false [ -e /primer.swap ]
         assert_false grep -q swap /etc/fstab
         primer_run -s swap clean
         assert_equal 0 "$PRIMER_RC" "clean status"
@@ -418,12 +418,12 @@ test_swap_zram_alpine() {
         primer_run -s swap --swap:profile zram install
         assert_false [ "$PRIMER_RC" = 0 ]
         assert_contains "zram needs a userspace OOM killer" "$PRIMER_ERR"
-        assert_true [ -e /swapfile ]
+        assert_true [ -e /primer.swap ]
 
         primer_run -s swap --swap:profile zram --swap:oomd earlyoom install
         assert_equal 0 "$PRIMER_RC" "zram status"
-        assert_false [ -e /swapfile ]
-        assert_false grep -q swapfile /etc/fstab
+        assert_false [ -e /primer.swap ]
+        assert_false grep -q primer.swap /etc/fstab
         script=/etc/local.d/primer-swap.start
         assert_equal 755 "$(stat -c %a "$script")"
         assert_contains "echo zstd > /sys/block/zram0/comp_algorithm" "$(cat "$script")"
@@ -461,7 +461,7 @@ test_swap_zram_debian() {
         conf=$(cat /etc/systemd/zram-generator.conf.d/primer-swap.conf)
         assert_contains "zram-size = ram * 0.5" "$conf"
         assert_contains "compression-algorithm = lz4" "$conf"
-        assert_false [ -e /swapfile ]
+        assert_false [ -e /primer.swap ]
 
         primer_run -s swap --swap:profile zram --swap:oomd earlyoom --swap:size 64M install
         assert_contains "zram-size = 64" "$(cat /etc/systemd/zram-generator.conf.d/primer-swap.conf)"
@@ -561,7 +561,7 @@ test_swap_active() {
         ln -s /dev/dm-7 /tmp/mapper/primerswap
         assert_true _primer_step_swap_active /tmp/mapper/primerswap
         assert_true _primer_step_swap_active /dev/dm-7
-        assert_false _primer_step_swap_active /swapfile'
+        assert_false _primer_step_swap_active /primer.swap'
 }
 
 # zswap.zpool is left out on kernels without it, as zsmalloc is their only pool.
@@ -595,12 +595,12 @@ test_swap_runtime() {
         mock -r 1 _primer_step_swap_active
         _primer_step_swap_profile
         _primer_step_swap_file_install
-        assert_contains "swapon /swapfile" "$(mock_calls)"
+        assert_contains "swapon /primer.swap" "$(mock_calls)"
         mock_reset
         mock _primer_step_swap_active
         _primer_step_swap_file_remove
-        assert_contains "swapoff /swapfile" "$(mock_calls)"
-        assert_false [ -e /swapfile ]'
+        assert_contains "swapoff /primer.swap" "$(mock_calls)"
+        assert_false [ -e /primer.swap ]'
 }
 
 # The encrypted device is closed by its unit under systemd, as the cryptsetup
@@ -614,12 +614,12 @@ test_swap_runtime_close() {
         mkdir -p /dev/mapper
         : > /dev/mapper/primerswap
         mock -o systemd _primer_step_swap_init
-        _primer_step_swap_file_drop /swapfile
+        _primer_step_swap_file_drop /primer.swap
         assert_contains "swapoff /dev/mapper/primerswap" "$(mock_calls)"
         assert_contains "systemctl stop systemd-cryptsetup@primerswap.service" "$(mock_calls)"
         assert_not_contains "cryptsetup close" "$(mock_calls)"
         mock_reset
         mock -o openrc _primer_step_swap_init
-        _primer_step_swap_file_drop /swapfile
+        _primer_step_swap_file_drop /primer.swap
         assert_contains "cryptsetup close primerswap" "$(mock_calls)"'
 }

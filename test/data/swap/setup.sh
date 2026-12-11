@@ -9,6 +9,12 @@ printf 'MemTotal:         262144 kB\nMemFree:          131072 kB\n' > /tmp/memin
 PRIMER_STEP_SWAP_MEMINFO=/tmp/meminfo
 export PRIMER_STEP_SWAP_MEMINFO
 
+# The swap file, not the default /swapfile: containers share /proc/swaps with
+# the host, and mkswap from util-linux refuses to touch a file listed there,
+# such as the /swapfile of GitHub runners.
+PRIMER_STEP_SWAP_FILE=/primer.swap
+export PRIMER_STEP_SWAP_FILE
+
 # Arguments of the zswap profiles, with the pool $1 and the compressor $2.
 swap_zswap_args() {
     printf 'zswap.enabled=1 zswap.compressor=%s zswap.max_pool_percent=%s zswap.shrinker_enabled=1 zswap.zpool=zsmalloc\n' \
