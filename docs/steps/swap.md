@@ -128,7 +128,8 @@ with a lot of memory.
 ### `--file`
 
 Absolute path of the swap file, made of letters, digits, `.`, `_`, `-` and
-`/` only. Defaults to `/swapfile`.
+`/` only, as it ends up in shell scripts and system tables. Defaults to
+`/swapfile`.
 
 ### `--algorithm`
 
