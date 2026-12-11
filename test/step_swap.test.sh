@@ -93,6 +93,10 @@ test_swap_profiles() {
         assert_contains "hibernation will fail" "$err"
         err=$(profile PRIMER_STEP_SWAP_PROFILE=desktop 2>&1)
         assert_not_contains "hibernation" "$err"
+        printf "MemTotal:         262500 kB\n" > /tmp/meminfo
+        err=$(profile PRIMER_STEP_SWAP_PROFILE=desktop 2>&1)
+        assert_not_contains "hibernation" "$err" "memory not in MiB"
+        printf "MemTotal:         262144 kB\n" > /tmp/meminfo
 
         assert_false profile PRIMER_STEP_SWAP_PROFILE=huge
         assert_false profile PRIMER_STEP_SWAP_POOL=0
