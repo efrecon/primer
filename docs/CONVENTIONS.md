@@ -65,6 +65,11 @@ or new installation steps:
     source each other. Settings, constants and `primer_step_xxx` stay in
     `xxx.sh`, where the `env` and `info` commands look for settings. The
     amalgamation inlines the parts after all steps.
+  + Use parts once a step goes past about 400 lines, or earlier when it has
+    independent backends or concerns, as the backends of
+    [`firewall`](../libexec/steps/firewall.sh). Name parts after the concern,
+    not the action, e.g. `apt.sh`, not `install.sh`, so that the code
+    installing and cleaning the same thing stays together.
 
 ### Step Lifecycle
 
