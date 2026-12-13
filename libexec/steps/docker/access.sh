@@ -4,6 +4,10 @@
 # Access to Docker: the docker group and its members, registry logins, and the
 # credentials of the users given access.
 
+# Settings of libexec/steps/docker.sh used here, all required:
+#   PRIMER_STEP_DOCKER_ACCESS
+#   PRIMER_STEP_DOCKER_REGISTRY
+
 # Create the docker group, and make the regular users matching
 # PRIMER_STEP_DOCKER_ACCESS members of it.
 _primer_step_docker_access() {

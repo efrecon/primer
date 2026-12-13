@@ -3,6 +3,8 @@
 # Part of the docker step, loaded with libexec/steps/docker.sh: only functions.
 # The Docker service: starting and stopping it, at once and at boot.
 
+# Uses no settings of libexec/steps/docker.sh.
+
 # Start the Docker daemon, when installed and not running, and enable it at
 # boot.
 _primer_step_docker_start() {

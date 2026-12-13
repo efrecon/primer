@@ -3,6 +3,11 @@
 # Part of the docker step, loaded with libexec/steps/docker.sh: only functions.
 # The convenience script (get.docker.com), and the fallbacks when it cannot run.
 
+# Settings of libexec/steps/docker.sh used here, all required:
+#   PRIMER_STEP_DOCKER_GET_URL
+#   PRIMER_STEP_DOCKER_INSTALL_COMMIT
+#   PRIMER_STEP_DOCKER_INSTALL_SHA256
+
 # Download the convenience script, from the docker-install repository at the
 # pinned commit unless another URL is given, and run it, with the arguments
 # passed to this function, when its sha256 sum matches. The script runs with LOAD_SCRIPT_COMMIT_SHA set to the commit: the

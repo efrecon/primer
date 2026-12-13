@@ -3,6 +3,10 @@
 # Part of the docker step, loaded with libexec/steps/docker.sh: only functions.
 # Debian packages and the Docker apt repository.
 
+# Settings of libexec/steps/docker.sh used here, all required:
+#   PRIMER_STEP_DOCKER_APT_GPG
+#   PRIMER_STEP_DOCKER_PACKAGING
+
 _primer_step_docker_install_debian() {
     method=${1:-$PRIMER_STEP_DOCKER_PACKAGING}
     case "$method" in

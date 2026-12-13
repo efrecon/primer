@@ -3,6 +3,15 @@
 # Part of the docker step, loaded with libexec/steps/docker.sh: only functions.
 # Docker CLI plugins: compose and buildx, from packages or their releases.
 
+# Settings of libexec/steps/docker.sh used here, all required:
+#   PRIMER_STEP_DOCKER_BUILDX_PROJECT
+#   PRIMER_STEP_DOCKER_BUILDX_SHA256
+#   PRIMER_STEP_DOCKER_BUILDX_VERSION
+#   PRIMER_STEP_DOCKER_COMPOSE_PROJECT
+#   PRIMER_STEP_DOCKER_COMPOSE_SHA256
+#   PRIMER_STEP_DOCKER_COMPOSE_VERSION
+#   PRIMER_STEP_DOCKER_PLUGINS_DIR
+
 # Print the list of candidate packages for the Docker CLI plugin passed as an
 # argument (compose or buildx) on the current distribution, in preference order.
 _primer_step_docker_plugin_packages() {
