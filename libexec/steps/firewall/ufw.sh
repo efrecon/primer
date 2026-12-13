@@ -3,6 +3,9 @@
 # Part of the firewall step, loaded with libexec/steps/firewall.sh: only functions.
 # The ufw backend.
 
+# Settings of libexec/steps/firewall.sh used here, all required:
+#   PRIMER_STEP_FIREWALL_MARKER
+
 # Print the comment of the ufw rules created by this step.
 _primer_step_firewall_ufw_comment() {
     printf '%s firewall\n' "$PRIMER_STEP_FIREWALL_MARKER"

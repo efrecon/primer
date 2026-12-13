@@ -3,6 +3,9 @@
 # Part of the firewall step, loaded with libexec/steps/firewall.sh: only functions.
 # The iptables backend, with ip6tables when present.
 
+# Settings of libexec/steps/firewall.sh used here, all required:
+#   PRIMER_STEP_FIREWALL_MARKER
+
 # Print the iptables binaries available, i.e. IPv4 and IPv6 when present.
 _primer_step_firewall_iptables_bins() {
     for _bin in iptables ip6tables; do

@@ -3,6 +3,10 @@
 # Part of the firewall step, loaded with libexec/steps/firewall.sh: only functions.
 # The awall backend, on Alpine.
 
+# Settings of libexec/steps/firewall.sh used here, all required:
+#   PRIMER_STEP_FIREWALL_AWALL_DIR
+#   PRIMER_STEP_FIREWALL_MARKER
+
 # Print the name of the awall policy for port $1 and protocol $2.
 _primer_step_firewall_awall_policy() {
     printf '%s-%s-%s\n' "$PRIMER_STEP_FIREWALL_MARKER" "$1" "$2"

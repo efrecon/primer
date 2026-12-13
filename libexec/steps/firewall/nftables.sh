@@ -3,6 +3,9 @@
 # Part of the firewall step, loaded with libexec/steps/firewall.sh: only functions.
 # The nftables backend.
 
+# Settings of libexec/steps/firewall.sh used here, all required:
+#   PRIMER_STEP_FIREWALL_MARKER
+
 # Print the handles of the rules matching port $1 and protocol $2 that were
 # created by this step in the input chain of the inet filter table.
 _primer_step_firewall_nftables_handles() {

@@ -3,6 +3,9 @@
 # Part of the firewall step, loaded with libexec/steps/firewall.sh: only functions.
 # The firewalld backend.
 
+# Settings of libexec/steps/firewall.sh used here, all required:
+#   PRIMER_STEP_FIREWALL_MARKER
+
 # Run firewalld configuration commands on the permanent configuration: through
 # firewall-cmd when the daemon is running, firewall-offline-cmd otherwise.
 _primer_step_firewall_firewalld_cmd() {
