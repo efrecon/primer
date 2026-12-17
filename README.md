@@ -12,6 +12,10 @@ As such, primer can also be used in other domains than cloud first applications.
 Being written in POSIX compatible shell makes it suitable within the embedded
 space, for example.
 
+<p align="right">
+  <a href="https://madebyhuman.iamjarl.com"><img src="https://madebyhuman.iamjarl.com/badges/co-created-white.svg" alt="Co-created with AI" height="40"></a>
+</p>
+
 The main target OSes of primer are minimal linux OSes such as [Alpine] Linux,
 Ubuntu [cloud] or [server] images, [Fedora] or the now defunct [Clear] Linux*.
 Primer is probably best fitted for initialising "on the metal",
